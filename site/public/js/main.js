@@ -34,7 +34,7 @@ function wireReveal() {
 function wireTopbar() {
   const bar = document.getElementById("topbar");
   const hero = document.getElementById("top");
-  const links = [...bar.querySelectorAll(".topbar__nav a")];
+  const links = [...bar.querySelectorAll(".topbar__nav a:not([data-source-link])")];
   const show = new IntersectionObserver(([e]) => {
     const on = !e.isIntersecting;
     bar.classList.toggle("show", on);
