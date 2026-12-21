@@ -1,7 +1,8 @@
-import type { FrontierHead, FrontierState, ProgramSpec, QueueItem, RunDetail, RunSettings, RunStopReason, RunSummary, SwarmEventInput, Trajectory, Wave, WaveStats } from "../../shared/swarm.js";
+import type { Coverage, FrontierHead, FrontierState, ProgramSpec, QueueItem, RunDetail, RunSettings, RunStopReason, RunSummary, SwarmEventInput, Trajectory, Wave, WaveStats } from "../../shared/swarm.js";
 import { changedPaths, diffTrees, fingerprint } from "./change-set.js";
 import type { ModelTier } from "../../shared/types.js";
 import type { Clock } from "./clock.js";
+import { CostBook, type ModelUse } from "./cost-book.js";
 import { FrontierArchive } from "./frontier-archive.js";
 import { type ModelCascade, SpendCapError } from "./model-cascade.js";
 import { PromotionQueue, type Winner } from "./promotion-queue.js";
@@ -33,6 +34,8 @@ export interface RunEnv {
   /** How long a worker may keep running after its signal aborts before the engine stops waiting for it. */
   workerGraceMs?: number;
   spendUsd: () => number;
+  /** What the model calls made for one trajectory came to. */
+  useOf: (trajectoryId: string) => ModelUse;
   rng: () => number;
   emit: (event: SwarmEventInput) => void;
   /** Persists the run record. */
@@ -40,6 +43,9 @@ export interface RunEnv {
 }
 
 type Status<S extends Trajectory["status"]> = Extract<Trajectory, { status: S }>;
+
+/** What a candidate can be once it has passed every rung. */
+const PASSED: ReadonlyArray<Trajectory["status"]> = ["passed", "queued", "promoted", "rejected"];
 
 /** One run of a program's swarm loop: wave after wave until a stop reason. */
 export class RunExecution {
@@ -64,9 +70,11 @@ export class RunExecution {
   private gate!: VerifierGate;
   private tabu!: TabuMemory;
   private pendingAttempts = new Set<Promise<void>>();
+  private readonly costs: CostBook;
 
   constructor(private readonly env: RunEnv) {
     this.startedAt = env.clock.now();
+    this.costs = new CostBook(env.useOf);
     this.done = this.execute();
   }
 
@@ -100,7 +108,21 @@ export class RunExecution {
       bestScore: head?.score ?? this.startScore,
       promotions: this.promotions,
       spendUsd: this.env.spendUsd(),
+      cost: this.costs.total(this.scheduler?.all() ?? []),
+      coverage: this.coverage(),
     };
+  }
+
+  private coverage(): Coverage {
+    const tried = new Set<string>();
+    const verified = new Set<string>();
+    for (const t of this.scheduler?.all() ?? []) {
+      if (!("results" in t) || !t.results.length || !t.candidate) continue;
+      tried.add(t.candidate.id);
+      if (PASSED.includes(t.status)) verified.add(t.candidate.id);
+    }
+    const niches = this.archive?.nicheFill();
+    return { tried: tried.size, verified: verified.size, ...(niches ? { niches } : {}) };
   }
 
   detail(): RunDetail {
@@ -111,7 +133,7 @@ export class RunExecution {
       ...this.summary(),
       settings: this.env.settings,
       exploreTier: this.env.cascade.exploreTier(this.env.runId),
-      waves: this.waves.map((w) => ({ ...w, trajectories: byWave.get(w.wave) ?? [] })),
+      waves: this.waves.map((w) => ({ ...w, trajectories: (byWave.get(w.wave) ?? []).map((t) => ({ ...t, cost: this.costs.of(t.id) })) })),
       queue,
       tabu: this.tabu?.list() ?? [],
       evaluations: this.gate ? [...this.gate.evaluations] : [0, 0, 0],
@@ -219,12 +241,15 @@ export class RunExecution {
     const { env, scheduler } = this;
     const token = t.lease.token;
     const signal = scheduler.signal(t.id);
+    const started = env.clock.now();
     let box: ReturnType<SandboxRunner["create"]> | undefined;
     try {
       const parentFiles = env.store.files(env.programId, t.parent.id);
       box = env.sandboxes.create(parentFiles);
+      const handoff = scheduler.handoff(t);
+      this.costs.add(t.id, { handoffBytes: handoff.files.reduce((sum, f) => sum + (f.text === undefined ? 0 : f.bytes), 0) });
       await Promise.race([
-        env.worker.run({ runId: env.runId, handoff: scheduler.handoff(t), sandbox: box, signal, renew: () => scheduler.renew(t.id, token) !== null }),
+        env.worker.run({ runId: env.runId, handoff, sandbox: box, signal, renew: () => scheduler.renew(t.id, token) !== null }),
         this.hungWorker(signal),
       ]);
       if (signal.aborted) throw new Error(String(signal.reason?.message ?? "the lease was lost"));
@@ -236,6 +261,7 @@ export class RunExecution {
       if (err instanceof SpendCapError) this.capHit = true;
       scheduler.fail(t.id, token, err instanceof Error ? err.message : String(err));
     } finally {
+      this.costs.add(t.id, { workMs: env.clock.now() - started });
       box?.dispose();
     }
   }
@@ -256,7 +282,8 @@ export class RunExecution {
     tabu.beginWave(wave);
     gate.beginWave();
     const exploreTier: ModelTier = env.cascade.exploreTier(runId);
-    this.waves.push({ wave, startedAt: env.clock.now(), exploreTier });
+    const startedAt = env.clock.now();
+    this.waves.push({ wave, startedAt, exploreTier });
     env.emit({ type: "wave-started", wave, size: settings.waveSize, exploreTier });
     const before = [...gate.evaluations];
     const slots = new Semaphore(settings.concurrency);
@@ -266,6 +293,7 @@ export class RunExecution {
         slots.run(async () => {
           if (this.stopRequested || this.capHit) return;
           const t = scheduler.claim(runId, wave, index);
+          this.costs.add(t.id, { queueMs: env.clock.now() - startedAt });
           this.attempt(t);
           const settled = await scheduler.whenSettled(t.id);
           if (settled.status === "submitted") verifying.push(this.verify(settled, wave).catch((err) => this.verifyBroke(settled, err)));
@@ -283,6 +311,7 @@ export class RunExecution {
     if (synthesisError instanceof SpendCapError) this.capHit = true;
     let promotedThisWave = 0;
     for (const [id, o] of outcomes) {
+      this.costs.add(id, { promoteMs: o.ms });
       const t = scheduler.get(id) as Status<"queued"> | undefined;
       if (o.status === "promoted") promotedThisWave++;
       if (!t) continue;
@@ -317,6 +346,9 @@ export class RunExecution {
       evaluations: [evals[0] - before[0], evals[1] - before[1], evals[2] - before[2]],
       epoch: this.archive.epoch,
       bestScore: this.archive.head.score,
+      spendUsd: this.env.spendUsd(),
+      cost: this.costs.total(ts),
+      coverage: this.coverage(),
     };
   }
 
@@ -342,6 +374,7 @@ export class RunExecution {
     };
     if (!t.changedPaths.length) return prune("no-change");
     if (!tabu.claim(t.fingerprint)) return prune("duplicate");
+    const submittedAt = Date.now();
     const outcome = await gate.evaluate(
       { trajectoryId: t.id, parent: t.parent, artifact: t.candidate, changedPaths: t.changedPaths, fingerprint: t.fingerprint },
       {
@@ -349,6 +382,8 @@ export class RunExecution {
         onRung: (rung, results) => scheduler.move(t.id, { ...scheduler.base(t), status: "verifying", candidate: t.candidate, changedPaths: t.changedPaths, fingerprint: t.fingerprint, rung, results: [...results] }),
       },
     );
+    const verifyMs = outcome.results.reduce((sum, r) => sum + r.ms, 0);
+    this.costs.add(t.id, { verifyMs, verifyWaitMs: Date.now() - submittedAt - verifyMs });
     if (outcome.kind === "pruned") {
       if (outcome.reason === "rung-failed") tabu.add(t.fingerprint, "rung-failed", t.changedPaths, `failed rung ${outcome.rung}: ${outcome.results.at(-1)?.note ?? "no detail"}`, outcome.rung ?? undefined);
       scheduler.move(t.id, { ...scheduler.base(t), status: "pruned", candidate: t.candidate, reason: outcome.reason, rung: outcome.rung, results: outcome.results });

@@ -36,6 +36,7 @@ Read this page, then `shared/swarm.ts` (every data shape), then the module you c
 | `model-cascade.ts` | Purpose to tier routing, escalation, the spend ledger and its caps. |
 | `workers.ts` | The `WorkerDriver` interface, the patch format, and the model-backed patch worker, synthesizer and auditor. |
 | `agent-worker.ts`, `agent-session.ts` | The agent worker, the access a trajectory's session has to its execroot (the `candidate` actions), its handoff prompt and the per-call spend meter. |
+| `cost-book.ts` | Where each trajectory's time went, joined with the ledger's tokens and money. |
 | `run-loop.ts` | One run's wave loop. |
 | `index.ts` | `SwarmService`: programs, runs, stop reasons, interrupted-run recovery, the event stream. |
 | `http.ts` | The router the bridge mounts at `/api/swarm`. |
@@ -78,6 +79,23 @@ KESTREL_HOME/
     settings.json       the owner's safety switches
     engine.lock         the process that owns this home
 ```
+
+## What a run says about itself
+
+Every trajectory in a run record has a `cost`, and waves and runs add them up:
+
+| Field | What it holds |
+|---|---|
+| `queueMs` | From the start of the wave until a worker slot was free. |
+| `workMs` | The worker, over every attempt. |
+| `verifyWaitMs`, `verifyMs` | Waiting in the gate (for a slot, the rung's ranking or the audit), and the rung commands themselves. |
+| `promoteMs` | The promotion queue's own work on the candidate: the merge, its re-check and the readings beside the head. |
+| `handoffBytes` | The parent text the worker was shown. |
+| `calls`, `inputTokens`, `outputTokens`, `usd` | The model calls made for it, its audit included. These come from the spend ledger, where every line names its trajectory. |
+
+`wastedUsd` on a wave or a run is what went on trajectories that failed, were abandoned or were pruned. A synthesis pass belongs to no trajectory, so `spendUsd` can be larger than `cost.usd`.
+
+`coverage` sits beside the best score, because a run can stop improving while it is still finding new ground, or the other way round. It counts the distinct candidates the verifier has run (`tried`), those that passed every rung (`verified`) and, for a program with niches, how much of the grid is filled. Each wave also records `spendUsd` so far, so both curves can be drawn against time or against money.
 
 ## Writing a program
 
@@ -198,7 +216,7 @@ The lead agent has a `swarm` tool (`server/bridge/extensions/swarm.ts`) to list 
 
 ## Tests
 
-`scripts/e2e/u21-swarm-engine.ts` runs the engine in process with a manual clock, a mock model and mock workers, against the real sandbox, gate and rung scripts. Its `hardening` sections each reproduce one failure an adversarial review found and check that it no longer works. `scripts/e2e/u22-swarm-stack.ts` runs the whole stack over HTTP with the scripted fake model, including the lead's `swarm` tool and the feed milestones. `scripts/e2e/u24-agent-worker.ts` checks the agent worker in process (the candidate tool's confinement, the lease, the wall clock, the spend meter) and then through real pi sessions on the pool with scripted tool calls. `scripts/e2e/u23-workbench.ts` drives the workbench in a browser.
+`scripts/e2e/u21-swarm-engine.ts` runs the engine in process with a manual clock, a mock model and mock workers, against the real sandbox, gate and rung scripts. Its `hardening` sections each reproduce one failure an adversarial review found and check that it no longer works. `scripts/e2e/u22-swarm-stack.ts` runs the whole stack over HTTP with the scripted fake model, including the lead's `swarm` tool and the feed milestones. `scripts/e2e/u24-agent-worker.ts` checks the agent worker in process (the candidate tool's confinement, the lease, the wall clock, the spend meter) and then through real pi sessions on the pool with scripted tool calls. `scripts/e2e/u25-run-costs.ts` checks that a run's costs add up to its ledger. `scripts/e2e/u23-workbench.ts` drives the workbench in a browser.
 
 ## Limits to know
 

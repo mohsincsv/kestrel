@@ -52,7 +52,7 @@ export class AgentWorker implements WorkerDriver {
     // A session that could not afford even one call never opens.
     cascade.assertAffordable(ctx.runId, "explore", { inputBytes: Buffer.byteLength(prompt) + Buffer.byteLength(BRIEF) + TOOL_SCHEMA_BYTES, maxTokens: cascade.outputLimit() });
 
-    const meter = new SessionMeter(cascade, ctx.runId, this.maxTurns);
+    const meter = new SessionMeter(cascade, ctx.runId, this.maxTurns, ctx.handoff.trajectoryId);
     const access = { handoff, sandbox: ctx.sandbox, signal: ctx.signal, meter, renew: ctx.renew, changes: 0 };
     const id = `traj-${handoff.trajectoryId}-${randomBytes(3).toString("hex")}`;
     mkdirSync(this.cwd, { recursive: true });

@@ -164,6 +164,46 @@ export type Trajectory = TrajectoryBase &
 
 export type TrajectoryStatus = Trajectory["status"];
 
+/** Where one trajectory's time, tokens and money went. Grows as the trajectory moves through its wave. */
+export interface TrajectoryCost {
+  /** From the start of the wave until a worker slot was free. */
+  queueMs: number;
+  /** Worker time, over every attempt. */
+  workMs: number;
+  /** From submission to the gate's decision, less `verifyMs`: waiting for a verifier slot, for the rung's ranking or for the audit. */
+  verifyWaitMs: number;
+  /** Rung commands. */
+  verifyMs: number;
+  /** The promotion queue's work on this candidate: the merge, its re-check and the readings beside the head. */
+  promoteMs: number;
+  /** The size of the parent text the worker was handed, once per attempt. */
+  handoffBytes: number;
+  /** Model calls made for this trajectory, by its worker and its audit. */
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  usd: number;
+}
+
+/** Trajectory costs added up over a wave or a run. A synthesis pass belongs to no trajectory, so only `spendUsd` holds it. */
+export interface RunCost extends TrajectoryCost {
+  /** Spent on trajectories that failed, were abandoned or were pruned. */
+  wastedUsd: number;
+}
+
+/** How much ground a run has covered so far, to read beside its best score. */
+export interface Coverage {
+  /** Distinct candidates the verifier has run. */
+  tried: number;
+  /** Distinct candidates that passed every rung. */
+  verified: number;
+  /** Filled cells of the program's niche grid over all its islands, when it has one. Islands outlive a run, so this does too. */
+  niches?: { filled: number; total: number };
+}
+
+/** A trajectory as a run reports it. Runs recorded before costs were kept have none. */
+export type TrajectoryRecord = Trajectory & { cost?: TrajectoryCost };
+
 export interface WaveStats {
   size: number;
   submitted: number;
@@ -177,6 +217,10 @@ export interface WaveStats {
   evaluations: [number, number, number];
   epoch: number;
   bestScore: number;
+  /** The run's spend up to the end of this wave. This and the two below are missing on waves recorded before they were kept. */
+  spendUsd?: number;
+  cost?: RunCost;
+  coverage?: Coverage;
 }
 
 export interface Wave {
@@ -184,7 +228,7 @@ export interface Wave {
   startedAt: number;
   endedAt?: number;
   exploreTier: ModelTier;
-  trajectories: Trajectory[];
+  trajectories: TrajectoryRecord[];
   stats?: WaveStats;
 }
 
@@ -233,6 +277,8 @@ export interface LedgerLine {
   at: number;
   day: string;
   runId: string;
+  /** The trajectory the call was made for, when it was made for one. */
+  trajectoryId?: string;
   purpose: CascadePurpose;
   tier: ModelTier;
   model: string;
@@ -295,6 +341,9 @@ export interface RunSummary {
   bestScore: number;
   promotions: number;
   spendUsd: number;
+  /** Missing, like `coverage`, on runs recorded before costs were kept. */
+  cost?: RunCost;
+  coverage?: Coverage;
 }
 
 export interface RunDetail extends RunSummary {
@@ -373,7 +422,7 @@ export type SwarmEvent = EventBase &
     | { type: "promotion-rejected"; trajectoryId: string; reason: PromotionRejection }
     | { type: "synthesis"; trajectoryIds: string[]; outcome: "queued" | "empty" | "failed" | "skipped"; detail?: string }
     | { type: "audit"; trajectoryId: string; pass: boolean; reason: string }
-    | { type: "spend"; purpose: CascadePurpose; tier: ModelTier; costUsd: number; runUsd: number; dayUsd: number }
+    | { type: "spend"; trajectoryId?: string; purpose: CascadePurpose; tier: ModelTier; costUsd: number; runUsd: number; dayUsd: number }
     | { type: "cascade-escalated"; from: ModelTier; to: ModelTier; wave: number }
     | { type: "wave-ended"; wave: number; stats: WaveStats }
     | { type: "run-stopped"; reason: RunStopReason; detail?: string }

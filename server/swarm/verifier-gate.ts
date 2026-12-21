@@ -221,7 +221,7 @@ export class VerifierGate {
     if (rung !== 2 || !r.pass || !spec.audit || !auditor || !base) return r;
     if (signal?.aborted) throw new RunAbortedError();
     const changes = diffTrees(store.files(programId, base.id), store.files(programId, artifact.id));
-    const verdict = await auditor.audit({ runId: runId ?? "", objective: spec.objective, protectedPaths: spec.protectedPaths, changes, maxBytes: spec.audit.maxBytes, signal });
+    const verdict = await auditor.audit({ runId: runId ?? "", trajectoryId, objective: spec.objective, protectedPaths: spec.protectedPaths, changes, maxBytes: spec.audit.maxBytes, signal });
     if (signal?.aborted) throw new RunAbortedError();
     this.deps.emit({ type: "audit", trajectoryId, pass: verdict.pass, reason: verdict.reason });
     return verdict.pass ? { ...r, audit: verdict } : { ...r, pass: false, audit: verdict, note: `audit failed: ${verdict.reason}` };

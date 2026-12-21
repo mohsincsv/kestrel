@@ -92,7 +92,7 @@ export class PatchWorker implements WorkerDriver {
   constructor(private readonly cascade: ModelCascade) {}
 
   async run(ctx: WorkerContext): Promise<void> {
-    const reply = await this.cascade.complete(ctx.runId, "explore", { prompt: explorePrompt(ctx.handoff), signal: ctx.signal });
+    const reply = await this.cascade.complete(ctx.runId, "explore", { prompt: explorePrompt(ctx.handoff), signal: ctx.signal, trajectoryId: ctx.handoff.trajectoryId });
     ctx.renew();
     const edits = parsePatch(reply.text);
     if (!edits.length) throw new WorkerError("the model's reply held no edit blocks");
@@ -169,6 +169,7 @@ export class PatchSynthesizer implements Synthesizer {
 
 export interface AuditInput {
   runId: string;
+  trajectoryId?: string;
   objective: string;
   protectedPaths: string[];
   /** What the candidate changes. The holdout and the verifier are never part of it. */
@@ -235,7 +236,7 @@ export class PatchAuditor implements Auditor {
       rendered.text,
       `----- end ${mark} -----`,
     ].filter(Boolean).join("\n");
-    const reply = await this.cascade.complete(input.runId, "audit", { system: AUDIT_RULES, prompt, maxTokens: 300, signal: input.signal });
+    const reply = await this.cascade.complete(input.runId, "audit", { system: AUDIT_RULES, prompt, maxTokens: 300, signal: input.signal, trajectoryId: input.trajectoryId });
     return parseVerdict(reply.text);
   }
 }
