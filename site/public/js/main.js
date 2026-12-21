@@ -1,3 +1,6 @@
+import { mount as mountRelay } from "./relay-figure.js";
+
+
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function wireSourceLinks() {
@@ -70,3 +73,4 @@ wireSourceLinks();
 wireReveal();
 wireTopbar();
 wireRelaySteps();
+mountRelay(document.getElementById("relay-canvas"), document.getElementById("stage"), { still: reduced });
