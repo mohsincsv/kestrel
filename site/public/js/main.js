@@ -1,5 +1,6 @@
-import { mount as mountRelay } from "./relay-figure.js";
-
+import { mount as mountRelay, PALETTES } from "./relay-figure.js";
+import { mount as mountGate } from "./gate-strip.js";
+import { mount as mountPool } from "./pool-figure.js";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -73,4 +74,8 @@ wireSourceLinks();
 wireReveal();
 wireTopbar();
 wireRelaySteps();
+
 mountRelay(document.getElementById("relay-canvas"), document.getElementById("stage"), { still: reduced });
+mountGate(document.getElementById("gate-canvas"), { still: reduced });
+mountPool(document.getElementById("pool-figure"));
+mountRelay(document.getElementById("colophon-canvas"), document.getElementById("colophon"), { palette: PALETTES.dark, still: true, inkAlpha: 0.2 });
