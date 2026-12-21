@@ -140,8 +140,9 @@ p { max-width: 34em; color: var(--ink-2); }
 .pair__col:first-child { padding-left: 0; }
 .pair__col:last-child { padding-right: 0; border-left: 1px solid var(--hair); }
 .pair__col p { margin-bottom: 1em; }
-.pair__title { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: clamp(2.2rem, 3.4vw, 3.1rem); line-height: 1; margin: 26px 0 20px; }
-.fig { width: clamp(150px, 15vw, 210px); height: auto; color: var(--ink); }
+.pair__head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 30px; padding-bottom: 26px; border-bottom: 1px solid var(--hair); }
+.pair__title { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: clamp(2.6rem, 4.4vw, 4.2rem); line-height: 0.95; padding-bottom: 6px; }
+.fig { width: clamp(130px, 13vw, 186px); height: auto; color: var(--ink); flex: none; }
 
 /* ------------------------------------------------------------ premise */
 .premise { position: relative; padding: clamp(110px, 14vw, 210px) 0; text-align: center; }
