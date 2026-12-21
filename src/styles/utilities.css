@@ -1,0 +1,448 @@
+/* Component classes the markup uses by name. Declared as utilities so variants (hover:, focus-visible:, ...) apply. */
+
+@utility k-plate {
+  background-image: linear-gradient(180deg, var(--plate-top), var(--plate-bottom));
+  border: 1px solid var(--border);
+  box-shadow: var(--elev-1);
+  transition-property: box-shadow, transform, border-color, background-color, color, filter;
+  transition-duration: 0.12s;
+  transition-timing-function: var(--ease-snap);
+}
+
+@utility k-plate-soft {
+  background-image: linear-gradient(180deg, var(--plate-top), var(--plate-bottom));
+  border: 1px solid var(--hairline-strong);
+  box-shadow:
+    inset 0 1px 0 0 var(--bevel-hi),
+    0 1px 1px 0 var(--hairline-drop);
+  transition-property: box-shadow, transform, border-color, background-color, color, filter;
+  transition-duration: 0.12s;
+  transition-timing-function: var(--ease-snap);
+}
+
+@utility k-plate-chip {
+  background-image: linear-gradient(180deg, var(--plate-top), var(--plate-bottom));
+  border: 1px solid var(--border);
+  box-shadow: var(--elev-1);
+}
+
+@utility k-plate-accent {
+  color: var(--theme-accent-fg);
+  background-color: var(--theme-accent);
+  background-image: linear-gradient(180deg, color-mix(in oklab, #fff 16%, var(--theme-accent)), var(--theme-accent) 55%, color-mix(in oklab, #000 8%, var(--theme-accent)));
+  border: 1px solid color-mix(in oklab, var(--theme-accent) 70%, #000);
+  box-shadow:
+    inset 0 1px 0 0 #ffffff59,
+    inset 0 -1px 0 0 #00000026,
+    0 1px 1px 0 var(--bevel-drop);
+  transition-property: box-shadow, transform, border-color, background-color, color, filter;
+  transition-duration: 0.12s;
+  transition-timing-function: var(--ease-snap);
+}
+
+@utility k-keycap {
+  background-image: linear-gradient(180deg, var(--keycap-top), var(--keycap-bottom));
+  border: 1px solid var(--hairline-strong);
+  border-bottom-color: var(--keycap-edge-bottom);
+  box-shadow: var(--keycap-shadow);
+  transition-property: box-shadow, transform, border-color, background-image, color, filter;
+  transition-duration: 0.12s;
+  transition-timing-function: var(--ease-snap);
+
+  &:hover:not(:disabled) {
+    filter: brightness(var(--keycap-hover));
+    border-color: var(--keycap-hover-edge);
+    border-bottom-color: var(--keycap-edge-bottom);
+  }
+  &:active:not(:disabled),
+  &[data-state="open"] {
+    filter: brightness(var(--keycap-pressed));
+    border-bottom-color: var(--hairline-strong);
+    box-shadow: var(--keycap-shadow-recess);
+    transition-duration: 30ms;
+    transition-timing-function: linear;
+    transform: translateY(1px);
+  }
+}
+
+@utility k-keycap-chip {
+  background-image: linear-gradient(180deg, var(--keycap-top), var(--keycap-bottom));
+  border: 1px solid var(--hairline-strong);
+  border-bottom-color: var(--keycap-edge-bottom);
+  box-shadow: var(--keycap-shadow);
+}
+
+@utility k-overlay {
+  background-color: var(--popover);
+  background-image: linear-gradient(180deg, var(--plate-top), var(--popover) 36px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--elev-2);
+}
+
+@utility k-hairline {
+  background-color: var(--hairline-fill);
+  border: 1px solid var(--hairline);
+  box-shadow:
+    inset 0 1px 0 0 var(--hairline-hi),
+    0 1px 1px 0 var(--hairline-drop);
+}
+
+/* A small-caps label: the voice of the panel headers and group names. */
+@utility k-kicker {
+  font-family: var(--font-sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Numbers, counts and versions: JetBrains Mono with tabular figures so columns hold still. */
+@utility k-num {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", var(--font-code);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 1;
+  letter-spacing: -0.01em;
+}
+
+/* The epoch badge: a frontier version, v14, in amber mono. */
+@utility k-epoch {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", var(--font-code);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent-amber);
+  background-color: color-mix(in oklab, var(--accent-amber) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent-amber) 36%, transparent);
+  border-radius: var(--radius-chip);
+  padding: 2px 5px;
+}
+
+/* A rung tick: a short emerald bar for a verifier rung that passed. Three of them make the rung glyph. */
+@utility k-rung {
+  display: inline-block;
+  width: 3px;
+  height: 10px;
+  border-radius: 1px;
+  background-color: var(--accent-emerald);
+  box-shadow: inset 0 1px 0 0 #ffffff59;
+}
+@utility k-rung-glyph {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  & > span {
+    display: block;
+    width: 3px;
+    border-radius: 1px;
+    background-color: var(--border-strong);
+  }
+  & > span:nth-child(1) { height: 5px; }
+  & > span:nth-child(2) { height: 8px; }
+  & > span:nth-child(3) { height: 11px; }
+  & > span[data-pass] { background-color: var(--accent-emerald); }
+}
+
+/* Headings: Space Grotesk, tighter at the large end. Colour stays with the markup. */
+@utility k-heading-sm {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@utility k-heading {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+@utility k-heading-lg {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.016em;
+}
+@utility k-heading-xl {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+@utility k-display {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+/* Status chips. A chip is 20px tall with the chip radius; the tone sets border, wash and text from the semantic colours. */
+@utility k-pill {
+  display: inline-flex;
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  padding-inline: 6px;
+  font-size: var(--text-micro);
+  font-weight: 500;
+}
+@utility k-tone-ok {
+  --tone: var(--accent-emerald);
+  color: color-mix(in oklab, var(--tone) 70%, var(--foreground));
+  border-color: color-mix(in oklab, var(--tone) 34%, transparent);
+  background-color: color-mix(in oklab, var(--tone) 9%, transparent);
+}
+@utility k-tone-warn {
+  --tone: var(--accent-amber);
+  color: color-mix(in oklab, var(--tone) 72%, var(--foreground));
+  border-color: color-mix(in oklab, var(--tone) 38%, transparent);
+  background-color: color-mix(in oklab, var(--tone) 10%, transparent);
+}
+@utility k-tone-bad {
+  --tone: var(--accent-red);
+  color: color-mix(in oklab, var(--tone) 74%, var(--foreground));
+  border-color: color-mix(in oklab, var(--tone) 34%, transparent);
+  background-color: color-mix(in oklab, var(--tone) 9%, transparent);
+}
+@utility k-tone-info {
+  --tone: var(--data-ink);
+  color: color-mix(in oklab, var(--tone) 70%, var(--foreground));
+  border-color: color-mix(in oklab, var(--tone) 34%, transparent);
+  background-color: color-mix(in oklab, var(--tone) 9%, transparent);
+}
+@utility k-tone-run {
+  --tone: color-mix(in oklab, var(--data-ink) 55%, var(--accent-red));
+  color: color-mix(in oklab, var(--tone) 70%, var(--foreground));
+  border-color: color-mix(in oklab, var(--tone) 34%, transparent);
+  background-color: color-mix(in oklab, var(--tone) 9%, transparent);
+}
+@utility k-tone-idle {
+  color: var(--muted-foreground);
+  border-color: var(--border);
+  background-color: var(--surface-1);
+}
+
+/* Quiet text: secondary lines and their numeric forms. */
+@utility k-meta {
+  font-size: var(--text-note);
+  color: var(--muted-foreground);
+}
+@utility k-label {
+  font-size: var(--text-note);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* A row that lights up under the pointer. */
+@utility k-hover-row {
+  color: color-mix(in oklab, var(--foreground) 80%, transparent);
+  &:hover {
+    background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+    color: var(--foreground);
+  }
+}
+
+/* Fixed proportions, from the size tokens. */
+@utility k-row {
+  height: var(--row-h);
+}
+@utility k-tab {
+  height: var(--tab-h);
+}
+@utility k-bar {
+  height: var(--bar-h);
+}
+@utility k-control {
+  height: var(--control-h);
+}
+
+@utility shimmer-text {
+  --shimmer-base: var(--shimmer-color, color-mix(in oklab, var(--theme-fg) 55%, transparent));
+  background-image: linear-gradient(90deg, var(--shimmer-base) 0%, var(--shimmer-base) 40%, var(--theme-fg) 50%, var(--shimmer-base) 60%, var(--shimmer-base) 100%);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: var(--animate-shimmer-text);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+@utility animate-appear {
+  animation: appear 0.24s var(--ease-out-soft) 0.18s both;
+}
+@utility animate-breathe {
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@utility animate-fade-in {
+  animation: fade-in 0.14s var(--ease-out-soft) both;
+}
+@utility animate-pop {
+  animation: pop 0.22s var(--ease-spring) both;
+}
+@utility animate-pop-in {
+  animation: pop-in 0.15s var(--ease-out-soft) both;
+}
+@utility animate-progress-sweep {
+  animation: progress-sweep 1.4s var(--ease-out-soft) infinite;
+}
+@utility animate-rise-in {
+  animation: rise-in 0.16s var(--ease-out-soft) both;
+}
+@utility animate-shimmer {
+  animation: shimmer 1.6s var(--ease-out-soft) infinite;
+}
+
+@utility scrollbar-subtle {
+  &::-webkit-scrollbar {
+    width: 2px;
+    height: 2px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+    border: 0;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--foreground) 18%, transparent);
+    border: 0;
+    border-radius: 999px;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--foreground) 35%, transparent);
+  }
+}
+
+@utility dot-grid {
+  background-image: radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@utility k-typing {
+  & > span {
+    border-radius: 999px;
+    animation: k-typing 1.2s ease-in-out infinite;
+  }
+  & > span:nth-child(2) {
+    animation-delay: 0.18s;
+  }
+  & > span:nth-child(3) {
+    animation-delay: 0.36s;
+  }
+}
+
+@utility scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility hide-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility titlebar-row {
+  height: var(--titlebar-height);
+}
+
+@utility titlebar-pad-start {
+  padding-inline-start: max(16px, calc(var(--titlebar-inset-start) + 10px));
+}
+
+@utility k-press {
+  transition-property: transform;
+  transition-duration: 60ms;
+  transition-timing-function: var(--ease-snap);
+  &:active {
+    transform: translateY(1px);
+  }
+}
+
+@utility k-nudge {
+  transition: transform 0.12s var(--ease-out-soft);
+}
+
+@utility k-wash {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 0 var(--bevel-hi), 0 1px 1px 0 var(--hairline-drop);
+  transition-property: box-shadow, transform, border-color, background-color, color, filter;
+  transition-duration: 0.12s;
+  transition-timing-function: var(--ease-snap);
+}
+
+/* A machined groove: a darker top edge, an inset shade, a faint highlight on the lower lip. */
+@utility k-recess {
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  border-top-color: var(--groove-top);
+  box-shadow: var(--elev-recess);
+}
+
+@utility k-recess-soft {
+  background-color: var(--groove-fill);
+  border: 1px solid var(--hairline);
+  border-top-color: var(--hairline-strong);
+}
+
+@utility switch-track-on {
+  background-color: var(--theme-accent);
+  background-image: linear-gradient(180deg, color-mix(in oklab, #000 10%, var(--theme-accent)), var(--theme-accent));
+  border-color: color-mix(in oklab, #000 14%, var(--theme-accent));
+  box-shadow: inset 0 1px 2px #00000038;
+}
+
+@utility switch-track-off {
+  background-color: color-mix(in oklab, var(--theme-fg) 9%, transparent);
+  border-color: var(--hairline-strong);
+  box-shadow: inset 0 1px 2px 0 var(--switch-groove);
+}
+
+@utility switch-thumb-off {
+  background-image: linear-gradient(180deg, var(--knob-top), var(--knob-bottom));
+  box-shadow:
+    inset 0 -1px #00000014,
+    0 1px 2px #0000004d,
+    0 0 0 0.5px #0000001a;
+}
+
+@utility switch-thumb-on {
+  background-image: linear-gradient(180deg, color-mix(in oklab, #fff 14%, var(--theme-accent-fg)), var(--theme-accent-fg));
+  box-shadow:
+    inset 0 1px #ffffff1f,
+    0 1px 2px #00000059;
+}
+
+@utility paused {
+  animation-play-state: paused;
+}
+@utility running {
+  animation-play-state: running;
+}
+
+/* Enter and exit motion for dialogs and sheets (data-state open/closed), driven by the --tw-enter-* and --tw-exit-* values. */
+@utility animate-in {
+  animation: enter var(--tw-animation-duration, var(--tw-duration, 0.15s)) var(--tw-ease, ease) var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
+}
+@utility animate-out {
+  animation: exit var(--tw-animation-duration, var(--tw-duration, 0.15s)) var(--tw-ease, ease) var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
+}
+@utility fade-in-0 {
+  --tw-enter-opacity: 0;
+}
+@utility fade-out-0 {
+  --tw-exit-opacity: 0;
+}
+@utility slide-in-from-right {
+  --tw-enter-translate-x: 100%;
+}
+@utility slide-out-to-right {
+  --tw-exit-translate-x: 100%;
+}

@@ -1,0 +1,59 @@
+/* Page-level defaults, on top of Tailwind's preflight. */
+*,
+::file-selector-button {
+  border-color: var(--border);
+}
+
+html {
+  zoom: var(--ui-zoom);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-family: var(--font-ui);
+  container-type: inline-size;
+}
+
+pre,
+pre code {
+  font-family: var(--font-code);
+  font-size: var(--code-font-size);
+}
+
+:root[data-smoothing="off"] body {
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+}
+
+:root[data-pointer="on"] :is(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], summary, label[for]):not(:disabled) {
+  cursor: pointer;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--theme-accent) 22%, transparent);
+}
+
+/* Scrollbars: a slim track with a soft thumb. */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: color-mix(in oklch, var(--foreground) 1%, transparent);
+  border-left: 1px solid color-mix(in oklch, var(--foreground) 2%, transparent);
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--foreground) 10%, transparent);
+  border: 1px solid color-mix(in oklch, var(--foreground) 5%, transparent);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--foreground) 20%, transparent);
+  border: 1px solid color-mix(in oklch, var(--foreground) 10%, transparent);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

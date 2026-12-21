@@ -1,0 +1,16 @@
+{
+  "name": "Faster dedupe",
+  "objective": "Make dedupe(list) in src/dedupe.mjs faster without changing what it returns for any input. It keeps the first occurrence of each value, keeps input order, compares values with ===, and never modifies its argument.",
+  "direction": "minimize",
+  "unit": "M cycles per list",
+  "minImprovement": 0.15,
+  "rungs": [
+    { "command": ["{node}", "{verifier}/rung0.mjs"], "timeoutMs": 20000 },
+    { "command": ["{node}", "{verifier}/rung1.mjs"], "timeoutMs": 30000 },
+    { "command": ["{node}", "{verifier}/rung2.mjs"], "timeoutMs": 60000 }
+  ],
+  "protectedPaths": ["tests"],
+  "islands": 3,
+  "slotsPerIsland": 4,
+  "run": { "waves": 3, "waveSize": 4, "concurrency": 2 }
+}

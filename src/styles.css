@@ -1,0 +1,79 @@
+/*
+ * Kestrel's stylesheet: Tailwind generates every utility from the sources under src/, and the files in styles/ hold what
+ * Tailwind can't: colour tokens, page defaults, the component classes (plates, hairlines, the shimmer), and the
+ * keyframes.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "./styles/tokens.css";
+@import "./styles/base.css" layer(base);
+@import "./styles/utilities.css";
+@import "./styles/keyframes.css";
+@import "./styles/components.css";
+
+@source "./";
+
+/* Dark styles follow the .dark class that the appearance runtime sets, not the OS preference. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --default-font-family: var(--font-ui);
+  --default-mono-font-family: var(--font-code);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-hover: var(--surface-hover);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-card-foreground: var(--card-foreground);
+  --color-highlight: var(--highlight);
+  /* Semantic colours: verifier emerald (pass), frontier amber (frontier, lease, promotion), fault red, data ink blue.
+     The -ink forms are mixed toward the text colour so they read as text in both modes. */
+  --color-verifier: var(--accent-emerald);
+  --color-frontier: var(--accent-amber);
+  --color-fault: var(--accent-red);
+  --color-data: var(--data-ink);
+  --color-verifier-ink: var(--verifier-ink);
+  --color-frontier-ink: var(--frontier-ink);
+  --color-fault-ink: var(--fault-ink);
+  --color-data-ink: var(--data-ink-text);
+}
+
+@theme static {
+  --font-display: "Space Grotesk VF", var(--font-ui);
+  /* Type scale for dense instrument UI: micro (counts, kbd), note (metadata), body (rows, controls), lead (reading text). */
+  --text-micro: 11px;
+  --text-note: 12px;
+  --text-body: 13px;
+  --text-lead: 14px;
+  /* Radii: one name per kind of surface, tuned here and nowhere else. rounded-full stays for dots and avatars. */
+  --radius-chip: 5px;
+  --radius-keycap: 6px;
+  --radius-plate: 10px;
+  --radius-overlay: 12px;
+  /* Elevation: shadow-elev-1 resting plate, -2 menus and popovers, -3 dialogs; shadow-recess for a machined groove. */
+  --shadow-elev-1: var(--elev-1);
+  --shadow-elev-2: var(--elev-2);
+  --shadow-elev-3: var(--elev-3);
+  --shadow-recess: var(--elev-recess);
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-snap: cubic-bezier(0.3, 0, 0, 1);
+  --animate-warp: warp 12s linear infinite;
+  --animate-shimmer-text: shimmer-text 1.8s linear infinite;
+}

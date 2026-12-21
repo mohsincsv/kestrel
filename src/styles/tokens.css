@@ -1,0 +1,176 @@
+/* Colour and surface tokens. The appearance runtime sets --theme-bg, --theme-fg, --theme-accent, --theme-accent-fg and
+   --k (contrast gain, 1 at the default) on <html>; everything else is mixed from those. Light is the base, .dark swaps
+   the mixing ratios. */
+:root {
+  --theme-bg: #f4f1ea;
+  --theme-fg: #17150f;
+  --theme-accent: #d97706;
+  --theme-accent-fg: #0b0d12;
+  --k: 1;
+  --font-ui: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-code: "Geist Mono Variable", ui-monospace, monospace;
+  --ui-zoom: 1;
+  --code-font-size: 12px;
+
+  /* Proportions. Every control height, radius and panel width is set here and nowhere else. */
+  --sidebar-w: 236px;
+  --row-h: 28px;
+  --tab-h: 30px;
+  --bar-h: max(38px, env(titlebar-area-height, 0px));
+  --control-h: 28px;
+  --rule: 1px;
+
+  --background: var(--theme-bg);
+  --foreground: var(--theme-fg);
+  --surface-1: color-mix(in oklab, #fff 62%, var(--theme-bg));
+  --surface-2: color-mix(in oklab, var(--theme-fg) calc(4.5% * var(--k)), var(--theme-bg));
+  --surface-hover: color-mix(in oklab, var(--theme-fg) calc(7.5% * var(--k)), var(--theme-bg));
+  --border: color-mix(in oklab, var(--theme-fg) calc(13% * var(--k)), var(--theme-bg));
+  --border-strong: color-mix(in oklab, var(--theme-fg) calc(26% * var(--k)), var(--theme-bg));
+  --card: var(--surface-1);
+  --card-foreground: var(--foreground);
+  --popover: color-mix(in oklab, #fff 80%, var(--theme-bg));
+  --popover-foreground: var(--foreground);
+  --primary: var(--theme-accent);
+  --primary-foreground: var(--theme-accent-fg);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--surface-2);
+  --muted-foreground: color-mix(in oklab, var(--theme-fg) 68%, var(--theme-bg));
+  --accent: var(--surface-hover);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(55% 0.22 27);
+  --input: var(--border);
+  --ring: color-mix(in oklab, var(--theme-accent) 55%, transparent);
+  /* Data ink: charts and curves start from the blue of the README loop, then step toward the page. */
+  --data-ink: #5b8bd0;
+  --chart-1: var(--data-ink);
+  --chart-2: color-mix(in oklab, var(--data-ink) 72%, var(--theme-bg));
+  --chart-3: color-mix(in oklab, var(--data-ink) 50%, var(--theme-bg));
+  --chart-4: color-mix(in oklab, var(--theme-fg) 38%, var(--theme-bg));
+  --chart-5: color-mix(in oklab, var(--theme-fg) 20%, var(--theme-bg));
+  /* Semantic accents: verifier emerald (pass), frontier amber (frontier, active lease, promotion). */
+  --accent-cyan: #3aa6c2;
+  --accent-emerald: #10b981;
+  --accent-amber: #d97706;
+  --accent-red: #e5484d;
+  --highlight: var(--accent-amber);
+  --verifier-ink: color-mix(in oklab, var(--accent-emerald) 62%, var(--theme-fg));
+  --frontier-ink: color-mix(in oklab, var(--accent-amber) 62%, var(--theme-fg));
+  --fault-ink: color-mix(in oklab, var(--accent-red) 66%, var(--theme-fg));
+  --data-ink-text: color-mix(in oklab, var(--data-ink) 64%, var(--theme-fg));
+
+  --sidebar: color-mix(in oklab, var(--theme-fg) calc(3% * var(--k)), var(--theme-bg));
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--surface-hover);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  /* Bevel parts: a 1px top highlight, a 1px darker bottom lip, a short low-blur drop. */
+  --bevel-hi: color-mix(in oklab, #fff 88%, transparent);
+  --bevel-lo: color-mix(in oklab, var(--theme-fg) 15%, transparent);
+  --bevel-drop: color-mix(in oklab, var(--theme-fg) 16%, transparent);
+  --drop-mid: color-mix(in oklab, var(--theme-fg) 12%, transparent);
+  --drop-far: color-mix(in oklab, var(--theme-fg) 20%, transparent);
+  --groove-top: color-mix(in oklab, var(--theme-fg) 26%, transparent);
+  --groove-fill: color-mix(in oklab, var(--theme-fg) 7%, transparent);
+  --press: color-mix(in oklab, var(--theme-fg) 16%, transparent);
+
+  /* Plates, hairlines and keycap controls. */
+  --plate-top: color-mix(in oklab, #fff 74%, var(--theme-bg));
+  --plate-bottom: color-mix(in oklab, #fff 46%, var(--theme-bg));
+  --hairline: color-mix(in oklab, var(--theme-fg) 10%, transparent);
+  --hairline-faint: color-mix(in oklab, var(--theme-fg) 6%, transparent);
+  --hairline-strong: color-mix(in oklab, var(--theme-fg) 16%, transparent);
+  --hairline-fill: color-mix(in oklab, #fff 70%, var(--theme-bg));
+  --hairline-hi: #fff0;
+  --hairline-drop: color-mix(in oklab, var(--theme-fg) 6%, transparent);
+  --keycap-top: color-mix(in oklab, #fff 82%, var(--theme-bg));
+  --keycap-bottom: color-mix(in oklab, var(--theme-fg) 4%, color-mix(in oklab, #fff 70%, var(--theme-bg)));
+  --keycap-edge-bottom: color-mix(in oklab, var(--theme-fg) 26%, transparent);
+  --keycap-hover: 1;
+  --keycap-hover-edge: color-mix(in oklab, var(--theme-fg) 24%, transparent);
+  --keycap-pressed: 0.97;
+  --switch-groove: color-mix(in oklab, var(--theme-fg) 18%, transparent);
+  --knob-top: #fff;
+  --knob-bottom: color-mix(in oklab, var(--theme-fg) 7%, #fff);
+  --keycap-shadow: inset 0 1px 0 0 var(--bevel-hi), inset 0 -1px 0 0 var(--bevel-lo), 0 1px 1px 0 var(--bevel-drop);
+  --keycap-shadow-recess: inset 0 1px 2px 0 var(--press), inset 0 0 0 0 transparent, 0 0 0 0 transparent;
+
+  /* Three elevation steps, from a resting plate to a dialog. Each is tighter than the last is tall. */
+  --elev-1: inset 0 1px 0 0 var(--bevel-hi), inset 0 -1px 0 0 var(--bevel-lo), 0 1px 1px 0 var(--bevel-drop);
+  --elev-2: inset 0 1px 0 0 var(--bevel-hi), 0 2px 3px -1px var(--drop-mid), 0 8px 14px -8px var(--drop-far);
+  --elev-3: inset 0 1px 0 0 var(--bevel-hi), 0 4px 8px -3px var(--drop-mid), 0 20px 32px -16px var(--drop-far);
+  --elev-recess: inset 0 1px 2px 0 var(--press), 0 1px 0 0 var(--bevel-hi);
+  color-scheme: light;
+
+  --titlebar-height: var(--bar-h);
+  --titlebar-inset-start: env(titlebar-area-x, 0px);
+  --titlebar-inset-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+
+.dark {
+  --theme-bg: #0b0d12;
+  --theme-fg: #e8e4da;
+  --theme-accent: #d97706;
+  --theme-accent-fg: #0b0d12;
+  --surface-1: color-mix(in oklab, var(--theme-fg) calc(6.5% * var(--k)), var(--theme-bg));
+  --surface-2: color-mix(in oklab, var(--theme-fg) calc(8% * var(--k)), var(--theme-bg));
+  --surface-hover: color-mix(in oklab, var(--theme-fg) calc(11.5% * var(--k)), var(--theme-bg));
+  --border: color-mix(in oklab, var(--theme-fg) calc(14% * var(--k)), var(--theme-bg));
+  --border-strong: color-mix(in oklab, var(--theme-fg) calc(26% * var(--k)), var(--theme-bg));
+  --popover: color-mix(in oklab, var(--theme-fg) calc(7% * var(--k)), var(--theme-bg));
+  --muted-foreground: color-mix(in oklab, var(--theme-fg) 66%, var(--theme-bg));
+  --destructive: oklch(68% 0.2 25);
+  --sidebar: var(--theme-bg);
+  --bevel-hi: color-mix(in oklab, var(--theme-fg) 15%, transparent);
+  --bevel-lo: #00000073;
+  --bevel-drop: #0000008c;
+  --drop-mid: #00000066;
+  --drop-far: #000000a6;
+  --groove-top: #000000a0;
+  --groove-fill: #00000038;
+  --press: #00000080;
+  --plate-top: color-mix(in oklab, var(--theme-fg) calc(10% * var(--k)), var(--theme-bg));
+  --plate-bottom: color-mix(in oklab, var(--theme-fg) calc(7% * var(--k)), var(--theme-bg));
+  --hairline: color-mix(in oklab, var(--theme-fg) 10%, transparent);
+  --hairline-faint: color-mix(in oklab, var(--theme-fg) 6%, transparent);
+  --hairline-strong: color-mix(in oklab, var(--theme-fg) 14%, transparent);
+  --hairline-fill: color-mix(in oklab, var(--theme-fg) calc(7% * var(--k)), var(--theme-bg));
+  --hairline-hi: color-mix(in oklab, var(--theme-fg) 6%, transparent);
+  --hairline-drop: #00000040;
+  --keycap-top: color-mix(in oklab, var(--theme-fg) calc(15% * var(--k)), var(--theme-bg));
+  --keycap-bottom: color-mix(in oklab, var(--theme-fg) calc(9.5% * var(--k)), var(--theme-bg));
+  --keycap-edge-bottom: #000000a0;
+  --keycap-hover: 1.08;
+  --keycap-hover-edge: var(--hairline-strong);
+  --keycap-pressed: 0.9;
+  --switch-groove: #00000080;
+  --knob-top: color-mix(in oklab, var(--theme-fg) 96%, var(--theme-bg));
+  --knob-bottom: color-mix(in oklab, var(--theme-fg) 80%, var(--theme-bg));
+  --keycap-shadow-recess: inset 0 1px 2px 0 var(--press), inset 0 0 0 0 transparent, 0 0 0 0 transparent;
+  color-scheme: dark;
+}
+
+:root[data-sidebar="translucent"] {
+  --sidebar: color-mix(in oklab, var(--theme-bg) 62%, transparent);
+}
+
+/* Syntax colours, editor selection, icon duotone strength. */
+:root {
+  --syntax-keyword: color-mix(in oklab, var(--accent-red) 62%, var(--theme-fg));
+  --syntax-string: color-mix(in oklab, var(--accent-emerald) 66%, var(--theme-fg));
+  --syntax-number: color-mix(in oklab, var(--accent-amber) 70%, var(--theme-fg));
+  --syntax-function: color-mix(in oklab, var(--data-ink) 66%, var(--theme-fg));
+  --syntax-type: color-mix(in oklab, var(--data-ink) 40%, var(--theme-fg));
+  --syntax-tag: color-mix(in oklab, var(--accent-emerald) 45%, var(--theme-fg));
+  --syntax-comment: color-mix(in oklab, var(--theme-fg) 45%, var(--theme-bg));
+  --editor-selection: color-mix(in oklab, var(--theme-accent) 24%, transparent);
+  --icon-tone: 0.3;
+}
+.dark {
+  --editor-selection: color-mix(in oklab, var(--theme-accent) 28%, transparent);
+}

@@ -1,0 +1,7 @@
+[
+  { "name": "NaN never matches itself", "input": ["__NaN__", 1, "__NaN__", 1] },
+  { "name": "zero and negative zero are equal", "input": [0, "__-0__", 1, 0] },
+  { "name": "undefined and null stay apart", "input": ["__undef__", null, "__undef__", null] },
+  { "name": "all the same", "input": [5, 5, 5, 5, 5, 5] },
+  { "name": "already unique", "input": ["x", "y", "z", 1, 2, 3] }
+]

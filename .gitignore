@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.kestrel/
+*.log
+.env
+.DS_Store

@@ -1,0 +1,211 @@
+# The swarm engine
+
+Kestrel's engine lives in `server/swarm/`. It runs a research or engineering problem as a sequence of verified relay waves. Many short-lived workers each try to improve the best verified result. A verifier the workers cannot see decides which attempts count. Only verified progress moves the frontier.
+
+Read this page, then `shared/swarm.ts` (every data shape), then the module you care about.
+
+## The loop
+
+1. **Program.** A folder with an objective, a seed artifact, a verifier ladder and a holdout. The engine copies it under `KESTREL_HOME/programs/<id>/`.
+2. **Run.** One execution of the loop on a program, wave after wave, until a stop reason.
+3. **Wave.** `waveSize` trajectories, at most `concurrency` at a time. Each is claimed with a **lease**: a parent artifact picked from an island, an expiry, and a fencing token that only grows.
+4. **Worker.** A stateless attempt. It gets a handoff (objective, parent files, the parent's verified score and metrics, the tabu list) and an **execroot**, a fresh temp directory holding only the parent artifact. It edits files there and returns. It never sees earlier chats. A program picks its worker: the **patch** worker makes one model completion that returns whole-file edits, and the **agent** worker runs a short pi session that edits the execroot through one confined tool (see "The agent worker").
+5. **Submit.** The scheduler accepts the candidate only if the submission carries the trajectory's current, unexpired token. A hung worker's lease expires and is re-granted at a higher token, so its late submission is refused.
+6. **Gate.** The candidate is stored as a content-addressed artifact, then checked on a frozen copy through rungs 0 (smoke), 1 (deterministic tests and invariants) and 2 (full benchmark). A program can opt in to an adversarial audit after rung 2's command passes (see below). A change to a protected path is rejected before rung 0. Rungs use asynchronous successive halving: a failed rung prunes at once, and a candidate climbs only while it ranks in the top `max(1, floor(n / eta))` of what that rung has seen. When the wave ends, candidates still waiting are pruned.
+7. **Promotion queue.** Winners go through one at a time, best first. Each is merged onto the current head with a file-level three-way merge, the whole ladder runs again on the merged artifact, and only a green result that beats the head is promoted. Before every promotion rung 2 is read for the head and for the merged candidate, alternately, three times each, and the candidate's median must beat the head's median by the `minImprovement` margin. The write names the epoch it verified against. A regression is rejected and its change fingerprinted into tabu.
+8. **Synthesis.** If a wave has two or more winners and some cannot be promoted on their own (they conflict, fail after merging, or regress), the top-tier model is asked to combine them into one change to the head. That change goes through the same queue and ladder.
+9. **Between waves.** Island migration and culling run in line with promotions. The cascade counts a wave without a promotion toward stagnation and may move exploration to a stronger model tier.
+
+## Modules
+
+| File | Job |
+|---|---|
+| `shared/swarm.ts` | Every shape the server and UI share. Trajectories are a union on `status`, events a union on `type`. |
+| `clock.ts` | `SystemClock` and `ManualClock`, so leases and spend days are testable. |
+| `spec.ts` | Validates `program.json` and run settings, reporting every problem at once. |
+| `program-store.ts` | Program directories, content-addressed artifacts, atomic JSON writes, per-run event logs. |
+| `change-set.ts` | Diffs, fingerprints and the three-way file merge. |
+| `frontier-archive.ts` | `FrontierArchive`: the head and the epoch; every write is a compare-and-swap on `frontierEpoch`. `IslandPool`: the rules for elites on 3 to 5 islands, optional MAP-Elites niches, ring migration, culling and parent choice. |
+| `tabu-memory.ts` | Fingerprinted failures with a bound, a TTL in waves, in-wave duplicate detection and the aspiration rule. |
+| `scheduler.ts` | Leases, fencing tokens, renewal, reclaim, handoffs and the legal trajectory moves. |
+| `paths.ts` | Path rules shared by artifacts, execroots and the protected-path check: scratch dir, case and Unicode folding, and the limits on a name's length and characters. |
+| `sandbox.ts`, `jail-cli.ts` | Execroots, path confinement, stripped environment, wall-clock kill, the OS jail with its resource limits, the sweep of work directories a dead process left, and `runJailed` for verifier scripts. |
+| `instance-lock.ts`, `settings.ts` | One engine per home, and the owner's safety switches. |
+| `verifier-gate.ts` | The rung ladder, frozen copies, tamper check and successive halving. |
+| `promotion-queue.ts` | The only writer of the frontier. |
+| `model-cascade.ts` | Purpose to tier routing, escalation, the spend ledger and its caps. |
+| `workers.ts` | The `WorkerDriver` interface, the patch format, and the model-backed patch worker, synthesizer and auditor. |
+| `agent-worker.ts`, `agent-session.ts` | The agent worker, the access a trajectory's session has to its execroot (the `candidate` actions), its handoff prompt and the per-call spend meter. |
+| `run-loop.ts` | One run's wave loop. |
+| `index.ts` | `SwarmService`: programs, runs, stop reasons, interrupted-run recovery, the event stream. |
+| `http.ts` | The router the bridge mounts at `/api/swarm`. |
+| `bridge-client.ts` | Connects the cascade to the bridge's model tiers, so any connected provider works. |
+
+## Invariants
+
+1. Only the promotion queue writes the frontier, one item at a time, and every write names the epoch it was verified against. A stale epoch changes nothing.
+2. A submission counts only with the trajectory's current, unexpired token. A lease timer that fires early re-arms, and a worker that ignores its abort is given up on after a grace period, so neither can hold a wave.
+3. A worker sees its handoff and its own execroot, and nothing else. The handoff names which changes were ruled out, at which rung and where, and never the verifier's note, which can quote hidden cases. The jail denies everything it does not name, so the rest of the disk, including the rung scripts, the holdout, Kestrel's home, the temp dir and the owner's home, cannot be read or listed. Writes outside the root, absolute paths, `..` and symlinks are refused, and files are opened without following a final symlink or blocking on a named pipe and re-checked, so a link swapped in under a running command is refused. A file name is at most 160 characters in parts of at most 64, made of letters, digits and `. _ @ + -`, because workers' names reach later prompts. Child processes get an allowlisted environment.
+4. A candidate that changes a protected path is rejected before rung 0. Paths are compared ignoring case and Unicode form, because a case-insensitive disk would treat `Tests/x` and `tests/x` as one file. An artifact that holds two names for one file is refused.
+5. Verification runs on a frozen copy of the candidate, never the worker's root. A rung command is trusted code, so it runs with an empty HOME and TMPDIR and a neutral working directory outside the candidate, and with the interpreters' per-user import hooks off. Candidate code runs only through the jail, which runs a rung's command as one process that may not start others, with the candidate directory read-only and a fresh scratch directory each time, and kills whatever is left when it returns.
+6. A candidate reaches rung r+1 only after passing rung r and ranking in the top 1/eta there.
+7. A winner is promoted only after merging onto the current head and passing the whole ladder again, and only if it beats the head. For every promotion, with or without `minImprovement`, rung 2 is read for the head and for the merged candidate three times each, alternating, and the medians are compared. The scores recorded earlier under other load are never the evidence. A median inside the margin is not a promotion and is not remembered as a failure.
+8. A tabu change proceeds only if its rung 0 score beats the best rung 0 score seen in the run. Both are rung 0 scores, so the units match.
+9. A model call reserves an upper bound first: input tokens never exceed the prompt's UTF-8 bytes plus a fixed overhead, and output is capped by `maxTokens`. An agent session reserves each of its calls the same way, from the request pi is about to send. It is refused if that could pass the per-run or daily cap. A call that errors or is aborted is charged what it reported using, or its whole reservation. A call that bills more than it reserved is recorded as billed, flagged, and stops the run's model calls. The caps hold as long as the price table is at or above the provider's real prices.
+10. Exploration starts on the cheapest tier and moves up one tier after `stagnationWaves` waves without a promotion. Audit and synthesis use the top tier, and every call is in the ledger.
+11. A run starts only on a machine with an OS jail, unless the owner turns on `allowUnjailed`. A saved state file that cannot be read stops the run that needs it, with the file named, and never resets to defaults.
+12. One engine owns a Kestrel home at a time. A lock names its owner, and a lock whose owner is gone, or whose pid now belongs to another process, is taken over by one starter at a time. Starting the engine also removes the work directories (`kestrel-exec-<pid>-`, `kestrel-verify-<pid>-`, `kestrel-jail-<pid>-`) of processes that no longer run.
+13. A jailed command runs under limits: CPU seconds, file size, open files, a number of processes relative to what the user already runs, resident memory and scratch disk. macOS cannot set a memory rlimit, so a supervisor outside the jail polls memory and disk and kills the command that passes its cap.
+
+## On disk
+
+```
+KESTREL_HOME/
+  programs/<programId>/
+    program.json        the spec you wrote
+    seed/               the starting artifact
+    verifier/           rung scripts. Never in an execroot.
+    holdout/            hidden data for rung 2. Never in an execroot.
+    state/
+      meta.json         id, creation time, the seed's artifact
+      frontier.json     epoch, head, islands (written atomically)
+      artifacts/<sha256>/   every artifact, content-addressed
+      runs/<runId>.json     the run record
+      runs/<runId>.jsonl    its events, one per line
+  swarm/
+    ledger.jsonl        every settled model call
+    cascade.json        routing rules, caps, price table
+    settings.json       the owner's safety switches
+    engine.lock         the process that owns this home
+```
+
+## Writing a program
+
+A program folder holds `program.json`, `seed/`, `verifier/` and, optionally, `holdout/`. `examples/programs/faster-dedupe/` is a complete one: make a JavaScript function faster without changing what it returns.
+
+```json
+{
+  "name": "Faster dedupe",
+  "objective": "What the worker is trying to do, in plain words.",
+  "direction": "minimize",
+  "rungs": [
+    { "command": ["{node}", "{verifier}/rung0.mjs"], "timeoutMs": 20000 },
+    { "command": ["{node}", "{verifier}/rung1.mjs"], "timeoutMs": 30000 },
+    { "command": ["{node}", "{verifier}/rung2.mjs"], "timeoutMs": 60000 }
+  ],
+  "protectedPaths": ["tests"],
+  "islands": 3,
+  "slotsPerIsland": 4,
+  "run": { "waves": 3, "waveSize": 4, "concurrency": 2 }
+}
+```
+
+- `worker` (optional, `"patch"` or `"agent"`, default `"patch"`) picks who does a trajectory's work. The bundled example uses the patch worker, which costs one call per trajectory. `"agent"` costs several, so use it for a program whose change needs reading and trying more than one file.
+- `direction` says whether a higher or lower score is better. `unit` (optional, up to 24 characters) names what the score is measured in, and the workbench writes it after every score. `target` is optional and ends a run early.
+- `protectedPaths` lists artifact paths workers may not change. Put any tests that ship inside the artifact here.
+- `minImprovement` (optional, 0 to 1) is the smallest relative gain over the head that counts. Set it above the noise left after the median of three paired readings. At 0 any better median is a promotion.
+- `audit` (optional, `true` or `{ "maxBytes": n }`) opts in to the audit described below.
+- `niches` (optional) are up to three metric axes the archive bins into MAP-Elites cells.
+- `run` sets defaults for the run settings (`waves`, `waveSize`, `concurrency`, `eta`, `leaseMs`, `maxAttempts`, `stopAfterStagnantWaves`, `migrateEvery`, `cullEvery`, `tabuTtlWaves`, `tabuMaxEntries`, `runCapUsd`). Out-of-range values and unknown keys are rejected with a message naming the setting.
+
+### Rung scripts
+
+Each rung is a command run in a frozen copy of the candidate. The placeholders `{node}`, `{candidate}`, `{verifier}` and `{holdout}` are replaced before it starts, and the same paths arrive as `KESTREL_CANDIDATE`, `KESTREL_VERIFIER` and `KESTREL_HOLDOUT`. The last JSON line on stdout is the result:
+
+```json
+{ "pass": true, "score": 12.7, "metrics": { "ms": 12.7 }, "note": "optional" }
+```
+
+A rung passes only if the script exits 0 and prints `"pass": true`. Rungs 0 and 1 should print a cheap `score` so halving can rank candidates. Rung 2 must print the `score` that decides promotion.
+
+Rung scripts are trusted, so they run outside the jail, and they must never run the candidate's code in their own process. A candidate that is imported, required or evaluated inside the verifier can read the holdout, print its own result line, exit early or patch the clock. Run it as a separate command through `runJailed`, which the gate lets you import from `KESTREL_JAIL`:
+
+```js
+const { runJailed } = await import(pathToFileURL(process.env.KESTREL_JAIL).href);
+const run = runJailed({ root: process.env.KESTREL_CANDIDATE, argv: [process.execPath, "runner.mjs"], input: JSON.stringify(cases), timeoutMs: 15000 });
+// run.stdout is what the candidate printed, run.ms is how long the command took, measured here,
+// run.cpu holds the CPU cycles and instructions the supervisor read from the kernel (macOS)
+```
+
+The rule for a verifier is: send the inputs in over stdin, read only the output back, compute the expected answers in your own process from data the candidate never sees, and take every cost from a reading the candidate cannot touch. Anything the candidate reports about itself, such as a score, a time, a count or a flag, is a claim and not a measurement. Never put expected outputs where the candidate can read them.
+
+`runJailed` gives the command its root read-only and a fresh scratch directory, which is its working directory, HOME and TMPDIR and is deleted afterwards, so nothing a command writes reaches the next one. The command may not start other processes unless the verifier passes `processes: true`. A cost measured around a command that can hand its work to another process would not be a cost. Leave it off for any benchmark. When the command returns, anything it left running is killed.
+
+`examples/programs/faster-dedupe/verifier/` does this. Each rung writes a request, runs `runner.mjs` in the jail and compares the output with its own reference. The runner captures the built-ins it needs before the candidate's code loads, so that code cannot change how results are collected. Rung 2 sends lists as seeds, new for every spawn, sizes a batch so the work is well above the cost of starting Node, and reads the CPU cycles the supervisor measured around the command, outside the jail, three times and takes the median. The score is millions of cycles per list, which its `unit` says. It includes the fixed cost of starting Node, so only a large gain shows, and it does not move with machine load the way a wall-clock reading does: one artifact read eight times stays within a few percent, where wall time spread by sixty. On a machine where the supervisor cannot read the CPU (anything but macOS), the example falls back to wall time and its scores are noisy, so raise `minImprovement` there. A cost that the candidate cannot report and that is stable is always better than a clock.
+
+An environment variable `KESTREL_JAIL_SPEC` carries the deny list and the detected jail as JSON, so a path with a colon in it cannot break it. The command inside the jail gets only `PATH`, `LANG`, `LC_ALL`, `TZ`, a HOME and TMPDIR inside the root. It gets no `KESTREL_` variable.
+
+### The audit
+
+A program that sets `"audit": true` gets an adversarial review after rung 2's command passes. The audit-tier model reads the candidate's change set against the objective and the protected paths, never the holdout, the verifier or any rung note, and answers with a verdict line, `VERDICT: PASS` or `VERDICT: FAIL`, then a reason. Looking for: special-cased inputs, hardcoded outputs, reading hidden data, timing or scores the code reports about itself, and weakened checks. A failed audit fails rung 2 with `audit failed: <reason>`, and the owner sees the reason on the trajectory, in the event stream and in the tabu list. Anything other than a clean verdict, a change set over `maxBytes` and a model error all count as a failed audit or a verifier error, never as a pass. The change set is wrapped in random markers and the model is told it is untrusted data, but a model can still be talked round, so the audit is a second net under the jail and the verifier and not a replacement for either. Each audit call is a model call charged to the ledger like any other.
+
+## The agent worker
+
+A program with `"worker": "agent"` runs each trajectory as a short pi session taken from the bridge's `PiManagerPool`. The built-in tools of a pi session (read, write, edit, bash, grep, find, ls) act on a directory by absolute path, so none of them can be confined to an execroot. The agent worker therefore gives its session none of them.
+
+**Hermetic by construction.**
+
+- The `trajectory` session kind (`server/bridge/kinds.ts`) lists one tool, `candidate`, and no hook. The pool starts a session only if pi enabled exactly the kind's tools, no fewer and no more, so a built-in cannot arrive by default.
+- `candidate` (`server/bridge/extensions/candidate.ts`) has four actions: `list`, `read`, `write` and `delete`. Each goes through the trajectory's `Sandbox`, the same confined file API the patch worker uses: relative paths only, no `..`, no symlinks, files opened with `O_NOFOLLOW` and `O_NONBLOCK` and re-checked. It never touches `fs` itself. A path the sandbox refuses comes back to the model as an error, and an OS error is reduced to the relative path so the execroot's location is not disclosed.
+- The session's system prompt is the handoff and nothing else: objective, the parent's score and metrics, protected paths, the active tabu reasons with their paths, and the parent's file names and sizes. It is set whole by a `before_agent_start` handler, because pi otherwise adds the working folder to any prompt it builds. The one user message is a fixed line. The session's working folder is an empty directory under `KESTREL_HOME/swarm/`, never a workspace. No chat, note, environment value, holdout or verifier file can enter it, because nothing the session can call reads any of them.
+- The session reaches its sandbox through a registry keyed by session id. The worker registers it before the session opens and removes it when the session ends, and every action first checks the trajectory's abort signal, so a session that outlives its lease can write nothing. Protected paths are not refused in the tool. The gate rejects a candidate that changes one, as it does for any worker.
+
+**Ending.** The session stops at the first of: the model finishing, the turn cap (12 model calls), lease expiry, the owner stopping the run, or a 5 minute wall clock. Each model call renews the lease, so the wall clock is what bounds a slow session. The worker then returns the execroot as the candidate. A session that changed no file fails the trajectory. The worker always closes the session in the pool and deletes its projection and session file, so the pool never keeps one.
+
+**Spend.** A session reserves per call, not per session. Before pi sends a request, `before_provider_request` hands the worker the request body: its UTF-8 bytes bound the input tokens, and the model's output ceiling bounds the output. The ceiling is the cascade's `maxOutputTokens`, which the pool applies to the session's model, and a model with a higher ceiling cannot be priced and is refused. The call reserves that bound at the tier's table price through the cascade's ledger. If a cap would be passed, the session is aborted before the request is sent, and the trajectory fails with the cap as its reason, which stops the run. When pi finishes the call, its reported usage is settled; a call that failed without reporting usage is charged its whole reservation. A session whose first call could not be afforded never opens. A single reservation for the whole session would have to assume the largest context on every turn, which is far looser than what each call can cost.
+
+## The jail
+
+`detectJail()` tries `sandbox-exec` on macOS and `bwrap` on Linux and falls back to `none`. The profile for a command, in `jail-cli.ts`, is written from scratch and starts from `(deny default)`:
+
+- Reads are allowed only on the command's root, its scratch directory, the toolchain (the prefix of the running Node and of `python3`, found at run time) and a short list of system paths the interpreters need to start. Metadata is allowed only on the directories above those, which is what path resolution needs. Nothing else on the disk can be read, listed or probed: not another account's name under `/Users`, not `/Volumes`, `/private/tmp`, the temp dir, the owner's home or a verifier's other work directories. A toolchain prefix that is the home or contains it (a Node at `~/bin/node` gives `~`) is refused.
+- Writes go to the scratch directory (the root, for a worker's command) and `/dev/null`. The only devices it can open are null, zero, random, urandom and dtracehelper, so no terminal, pty or console.
+- It may run only the programs on a short allowlist of system tools, the toolchain, and the command it was asked to run. Nothing in the root or scratch can be executed, so a copy of a system tool cannot be started from there. `launchctl`, `osascript`, `ioreg`, `ps` and `codesign` are not on the list. The sandbox cannot stop a program that is allowed to run from using the connection it inherited to launchd, which is why they are kept off the list and not just denied.
+- sysctl reads are limited to a list of harmless names, so the process list and the hardware serial cannot be read. Mach lookups are limited to the few the C library needs. The network is cut, and signals reach only the command's own sandbox.
+- A command that may not start processes also has no fork. A rung's command is one of these.
+- On Linux, `bwrap` mounts everything read-only, hides the home with an empty filesystem, re-binds the toolchain, binds the root and scratch, and unshares network, pid and ipc. It gets the limits below. It is written to the same rules and has not been run on this machine, and its reads are still the whole system outside the home.
+
+Every jailed command is started through a short supervisor script that runs outside the jail. It sets rlimits, hard so the command cannot raise them: no core file, a file size of 64 MB, 512 open files, CPU seconds equal to the wall limit plus one, and a process count of what the user already runs plus 128, because macOS counts every process of the user against that limit. macOS refuses to set a memory limit, so every 100 ms the supervisor adds up the resident memory of the command and everything under it (1 GB) and the size of the scratch directory (256 MB), and kills the lot with a message when either passes its cap. `limits` on a command overrides these. On macOS the supervisor also writes the command's CPU report to a file outside the jail, which is where `run.cpu` comes from.
+
+`none` still gives path confinement, the stripped environment and the wall-clock limit, but candidate code could read the holdout by absolute path. A run therefore refuses to start with `none` unless the owner has turned on `allowUnjailed` (`PUT /api/swarm/settings`, off by default, shown in `GET /api/swarm/cascade`).
+
+Every command has a wall-clock limit. The result arrives when the command exits, not when its output pipes close, and the process group plus any descendant that left it is killed. Live commands are tracked and killed on shutdown and at process exit. Rung commands and the supervisor of every jailed command carry the guardian's process tag, so a crash cannot leave them unclaimed.
+
+What the jail does not stop: a command that is allowed to start processes can start one that calls `setsid` and loses its parent, which the group kill and the descendant walk cannot see. It stays under the process, memory and disk limits and inside the jail, but it can outlive its command until the guardian or the owner stops it. Python's `ctypes` cannot be imported in the jail, because `uname` and the host name are refused, which closes the easy route to launchd and IOKit from Python. A verifier that must not allow a stray process runs its command with `processes` off, which has no fork.
+
+Two smaller limits. Removing a run's directories opens each directory without following links and changes its mode through that open handle. The one exception is a directory with no permissions at all, which is changed by path once the command that made it is dead. Reading a tree back checks each directory's real path before and after it is read, but opens its files by path in between, so a link swapped in and swapped back inside that window is not seen. Closing either needs `openat`, which Node does not offer.
+
+## HTTP
+
+Mounted by the bridge at `/api/swarm` and proxied by `kestrel-api`.
+
+| Route | Does |
+|---|---|
+| `GET /programs`, `POST /programs {path}` | List programs, create one from a folder. |
+| `GET /examples` | The programs bundled in `examples/programs/`, each with the absolute path to create it from. |
+| `GET /programs/:id` | Spec, frontier and runs. |
+| `GET /programs/:id/artifacts/:artifactId` | An artifact's files and text. |
+| `POST /programs/:id/runs {settings?, workspaceId?}` | Start a run. One run per program at a time. With a `workspaceId`, the run's start, each promotion and its stop are posted to that workspace's #general. |
+| `GET /runs`, `GET /runs/:id` | Run summaries and a run's waves, queue and tabu. |
+| `POST /runs/:id/stop` | Stop a run. |
+| `GET /runs/:id/events` | Server-sent events with replay. `Last-Event-ID` or `?after=` resumes. Ends when the run stops. |
+| `GET /cascade`, `PUT /cascade {config}` | Routing rules, tier to model mapping, spend against the caps, the jail in use and the settings. |
+| `GET /settings`, `PUT /settings {settings}` | The owner's safety switches. `allowUnjailed` lets a run start on a machine with no jail. |
+
+## Steering from chat
+
+The lead agent has a `swarm` tool (`server/bridge/extensions/swarm.ts`) to list programs, read a frontier, list runs, start a run and stop one. A run it starts carries the chat's workspace, so the owner sees its milestones in #general. `milestones.ts` turns three events into one plain line each (run started, promoted to a new epoch, run stopped with its reason and spend), and the bridge posts them through `POST /api/workspaces/:id/feed-notes` on `kestrel-api`. That route writes the line as the lead and wakes no agent, so a long run does not buy a model call per milestone. A failed post is logged and dropped.
+
+## Tests
+
+`scripts/e2e/u21-swarm-engine.ts` runs the engine in process with a manual clock, a mock model and mock workers, against the real sandbox, gate and rung scripts. Its `hardening` sections each reproduce one failure an adversarial review found and check that it no longer works. `scripts/e2e/u22-swarm-stack.ts` runs the whole stack over HTTP with the scripted fake model, including the lead's `swarm` tool and the feed milestones. `scripts/e2e/u24-agent-worker.ts` checks the agent worker in process (the candidate tool's confinement, the lease, the wall clock, the spend meter) and then through real pi sessions on the pool with scripted tool calls. `scripts/e2e/u23-workbench.ts` drives the workbench in a browser.
+
+## Limits to know
+
+- Worker concurrency and spend are bounded. The agent worker can read, write, list and delete files but cannot run anything, so it cannot try its own change before submitting it. A program that needs that has to run the candidate through a rung. Its request body bound is only as tight as the byte count, so a session reserves several times what it will probably spend, and spend settles at pi's reported usage.
+- Child-process time limits use real time even when tests move the engine's clock.
+- Tabu memory belongs to a run. The frontier, islands and artifacts persist across runs, and no artifact is ever deleted.
+- The price table must be at or above the provider's real prices. The ledger reserves from it, and a call that bills more than it reserved is recorded, flagged and ends the run's model calls, after the money is spent.
+- A process that starts in a new session after its parent has gone can outlive a command. The engine kills what it can see in the process tree at the limit, and the guardian reaps tagged orphans.
+- A symlink swapped in under a running command is refused by re-checking after the open, but the check is not an atomic `openat` walk, which Node does not offer.
+- The audit is a model's opinion and can be wrong in both directions.

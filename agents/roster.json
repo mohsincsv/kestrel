@@ -1,0 +1,51 @@
+{
+  "lead": {
+    "id": "main",
+    "name": "Kestrel",
+    "persona": "main/PERSONA.md"
+  },
+  "specialists": [
+    {
+      "id": "critic",
+      "name": "Critic",
+      "role": "Red team",
+      "description": "Pokes holes in plans, designs, code and conclusions before anyone relies on them. Use for a hard second look at anything that matters.",
+      "model": "opus",
+      "persona": "critic/PERSONA.md",
+      "sessionMode": "persistent"
+    },
+    {
+      "id": "planner",
+      "name": "Planner",
+      "role": "Experiment and spec designer",
+      "description": "Turns a goal into a plan that can actually answer the question or ship the feature: experiments with controls, or specs with acceptance tests.",
+      "model": "opus",
+      "persona": "planner/PERSONA.md",
+      "sessionMode": "persistent"
+    },
+    {
+      "id": "engineer",
+      "name": "Engineer",
+      "role": "Builder",
+      "description": "Writes and fixes code, scripts, pipelines and tools, and proves they work by running them.",
+      "model": "sonnet",
+      "persona": "engineer/PERSONA.md"
+    },
+    {
+      "id": "analyst",
+      "name": "Analyst",
+      "role": "Data and numbers",
+      "description": "Crunches results and says what the data does and doesn't show, with uncertainty and the noise floor.",
+      "model": "sonnet",
+      "persona": "analyst/PERSONA.md"
+    },
+    {
+      "id": "scout",
+      "name": "Scout",
+      "role": "Sources and prior work",
+      "description": "Finds and checks papers, docs, model cards, datasets and prior art before anyone builds on an assumption.",
+      "model": "sonnet",
+      "persona": "scout/PERSONA.md"
+    }
+  ]
+}
