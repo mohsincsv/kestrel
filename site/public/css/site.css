@@ -111,6 +111,7 @@ p { max-width: 34em; color: var(--ink-2); }
 .mast__nav a[hidden] { display: none; }
 .mast__nav a[data-source-link]:not([hidden]) { display: inline-flex; align-items: center; white-space: nowrap; }
 .mast__nav .gh { width: 0.72em; height: 0.72em; margin-right: 0.32em; vertical-align: 0; }
+.mast__nav a[data-source-link] span { margin-left: 0.22em; }
 .mast__mark { display: flex; flex-direction: column; align-items: center; text-align: center; font-weight: 300; margin-top: -8px; }
 .mast__name { font-family: var(--serif); font-weight: 300; font-size: clamp(64px, 7.3vw, 106px); line-height: 0.92; letter-spacing: 0.015em; }
 .mast__sub { font-family: var(--serif); font-style: italic; font-weight: 300; font-size: clamp(27px, 2.9vw, 42px); line-height: 1; margin-top: 6px; letter-spacing: 0.005em; }
