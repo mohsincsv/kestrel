@@ -1,0 +1,6 @@
+@font-face { font-family: "Cormorant"; font-weight: 300; font-style: normal; font-display: swap; src: url("cormorant/Cormorant-Light.woff2") format("woff2"); }
+@font-face { font-family: "Cormorant"; font-weight: 300; font-style: italic; font-display: swap; src: url("cormorant/Cormorant-LightItalic.woff2") format("woff2"); }
+@font-face { font-family: "Cormorant"; font-weight: 400; font-style: normal; font-display: swap; src: url("cormorant/Cormorant-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Cormorant"; font-weight: 400; font-style: italic; font-display: swap; src: url("cormorant/Cormorant-Italic.woff2") format("woff2"); }
+@font-face { font-family: "Geist"; font-weight: 100 900; font-style: normal; font-display: swap; src: url("geist/Geist-wght.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-style: normal; font-display: swap; src: url("geist-mono/GeistMono-wght.woff2") format("woff2"); }
