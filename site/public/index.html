@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kestrel | Autonomous research swarms</title>
+<meta name="description" content="Kestrel runs long-horizon research and engineering as verified relay cycles. A swarm of fresh workers proposes, an independent verifier decides, and only proven progress moves the frontier.">
+<meta name="theme-color" content="#f6f3ea">
+<meta property="og:title" content="Kestrel | Autonomous research swarms">
+<meta property="og:description" content="Verified relay cycles for long-horizon scientific and engineering discovery.">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/cormorant/Cormorant-Light.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/geist/Geist-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.classList.add("js")</script>
+<script src="js/config.js"></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+
+<div class="topbar" id="topbar" aria-hidden="true">
+  <a class="topbar__mark" href="#top" tabindex="-1">Kestrel</a>
+  <nav class="topbar__nav">
+    <a href="#ceiling" tabindex="-1">The ceiling</a>
+    <a href="#relay" tabindex="-1">The relay</a>
+    <a href="#gate" tabindex="-1">The gate</a>
+    <a href="#pool" tabindex="-1">The pool</a>
+    <a href="#focus" tabindex="-1">Focus</a>
+  </nav>
+</div>
+
+<header class="hero" id="top">
+  <canvas class="hero__canvas" id="relay-canvas" role="img" aria-label="A relay diagram. Seven rings stand for seven cycles. In each cycle thin candidate lines fan outward, most are pruned, and the one that passes the verifier extends a red line, the verified frontier."></canvas>
+
+  <div class="mast">
+    <div class="mast__col mast__col--l">
+      <p class="mast__text">Discovery run as verified relay cycles, not one long conversation. Every wave starts from proven state, and only verified progress moves the frontier.</p>
+      <nav class="mast__nav" aria-label="Sections">
+        <a href="#ceiling">The ceiling</a>
+        <a href="#relay">The relay</a>
+        <a href="#gate">The gate</a>
+      </nav>
+    </div>
+
+    <h1 class="mast__mark">
+      <span class="mast__name">Kestrel</span>
+      <span class="mast__sub">research swarms</span>
+    </h1>
+
+    <div class="mast__col mast__col--r">
+      <p class="mast__text">Hard problems need many fresh minds and one strict judge. Kestrel keeps the workers cheap and disposable, the verifier independent, and the record short.</p>
+      <nav class="mast__nav" aria-label="More sections">
+        <a href="#pool">The pool</a>
+        <a href="#focus">Focus</a>
+        <a href="#colophon" data-source-link hidden>Source <span aria-hidden="true">&#8599;</span></a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="hero__stage" id="stage"></div>
+
+  <div class="plate">
+    <p class="plate__caption"><span class="plate__fig">Fig. 1</span> Seven relay cycles, baseline to frontier.</p>
+    <ul class="plate__key" aria-label="Key">
+      <li><svg width="30" height="8" viewBox="0 0 30 8" aria-hidden="true"><path d="M0 4H30" stroke="currentColor" stroke-width="1" opacity=".55"/></svg>Candidate</li>
+      <li><svg width="30" height="8" viewBox="0 0 30 8" aria-hidden="true"><path d="M0 4H30" stroke="var(--gate)" stroke-width="1.6"/></svg>Verifier gate</li>
+      <li><svg width="30" height="8" viewBox="0 0 30 8" aria-hidden="true"><path d="M0 4H30" stroke="var(--accent)" stroke-width="1.8"/></svg>Verified frontier</li>
+    </ul>
+  </div>
+</header>
+
+<main>
+
+<!-- I. The ceiling -->
+<section class="ceiling" id="ceiling">
+  <div class="wrap">
+    <h2 class="display display--center reveal">One agent settles early.<br>Many agents talk too much.</h2>
+
+    <div class="pair">
+      <article class="pair__col reveal">
+        <svg class="fig fig--spiral" viewBox="0 0 200 200" role="img" aria-label="A line spiralling inward until it ends at a single point">
+          <circle cx="100" cy="100" r="91" fill="none" stroke="currentColor" stroke-opacity=".14"/>
+          <path d="M133.0 15.2L144.4 21.4L154.8 29.1L163.8 38.2L171.4 48.4L177.4 59.5L181.8 71.2L184.3 83.4L185.1 95.6L184.2 107.8L181.5 119.6L177.2 130.8L171.4 141.2L164.2 150.5L155.8 158.7L146.4 165.5L136.2 170.8L125.5 174.6L114.4 176.8L103.3 177.3L92.2 176.3L81.6 173.7L71.5 169.7L62.1 164.3L53.8 157.6L46.5 149.9L40.5 141.4L35.8 132.1L32.5 122.4L30.7 112.4L30.4 102.3L31.4 92.4L33.9 82.8L37.7 73.8L42.7 65.5L48.7 58.1L55.7 51.7L63.5 46.4L71.8 42.4L80.6 39.6L89.5 38.1L98.5 37.9L107.3 39.0L115.8 41.4L123.7 44.9L131.0 49.4L137.5 54.9L143.1 61.2L147.6 68.1L151.1 75.6L153.4 83.3L154.6 91.3L154.6 99.2L153.5 106.9L151.3 114.3L148.1 121.2L144.0 127.5L139.1 133.1L133.5 137.9L127.4 141.7L120.8 144.6L114.0 146.5L107.2 147.4L100.3 147.2L93.6 146.1L87.3 144.1L81.3 141.3L76.0 137.6L71.3 133.3L67.3 128.4L64.1 123.1L61.8 117.4L60.3 111.6L59.7 105.7L59.9 99.9L61.0 94.3L62.8 88.9L65.4 84.0L68.6 79.5L72.3 75.7L76.5 72.5L81.0 69.9L85.8 68.1L90.7 67.0L95.6 66.6L100.4 67.0L105.0 68.0L109.4 69.6L113.4 71.8L116.9 74.5L120.0 77.7L122.5 81.2L124.4 84.9L125.8 88.8L126.5 92.8L126.7 96.7L126.2 100.5L125.3 104.2L123.9 107.6L122.0 110.7L119.7 113.4L117.2 115.6L114.4 117.5L111.4 118.9L108.4 119.8L105.3 120.2L102.3 120.2L99.4 119.7L96.7 118.8L94.2 117.6L92.0 116.1L90.1 114.3L88.6 112.3L87.4 110.2L86.5 108.0L86.0 105.8L85.9 103.6L86.1 101.5L86.5 99.5L87.3 97.7L88.3 96.0L89.4 94.6L90.7 93.5L92.2 92.6L93.6 92.0L95.1 91.6L96.5 91.4L97.9 91.5L99.2 91.8L100.4 92.3L101.4 92.9L102.2 93.6L102.9 94.4L103.4 95.3L103.7 96.1L103.9 97.0L103.9 97.8L103.8 98.5L103.6 99.2L103.3 99.7L103.0 100.2" fill="none" stroke="currentColor" stroke-opacity=".7" stroke-width=".9"/>
+          <circle cx="100" cy="100" r="3.2" fill="var(--accent)"/>
+        </svg>
+        <h3 class="pair__title">Alone</h3>
+        <p>A single model has most of its good ideas early. It commits to the first plausible direction, then spends the rest of its compute polishing a local optimum.</p>
+        <p>A larger context window does not fix this. Once a long session fills with its own reasoning, the agent rarely steps back to invalidate its core hypothesis.</p>
+      </article>
+
+      <article class="pair__col reveal">
+        <svg class="fig fig--mesh" viewBox="0 0 200 200" role="img" aria-label="Eleven points on a circle, every pair joined by a line">
+          <path d="M100.0 14.0L146.5 27.7M100.0 14.0L178.2 64.3M100.0 14.0L185.1 112.2M100.0 14.0L165.0 156.3M100.0 14.0L124.2 182.5M100.0 14.0L75.8 182.5M100.0 14.0L35.0 156.3M100.0 14.0L14.9 112.2M100.0 14.0L21.8 64.3M100.0 14.0L53.5 27.7M146.5 27.7L178.2 64.3M146.5 27.7L185.1 112.2M146.5 27.7L165.0 156.3M146.5 27.7L124.2 182.5M146.5 27.7L75.8 182.5M146.5 27.7L35.0 156.3M146.5 27.7L14.9 112.2M146.5 27.7L21.8 64.3M146.5 27.7L53.5 27.7M178.2 64.3L185.1 112.2M178.2 64.3L165.0 156.3M178.2 64.3L124.2 182.5M178.2 64.3L75.8 182.5M178.2 64.3L35.0 156.3M178.2 64.3L14.9 112.2M178.2 64.3L21.8 64.3M178.2 64.3L53.5 27.7M185.1 112.2L165.0 156.3M185.1 112.2L124.2 182.5M185.1 112.2L75.8 182.5M185.1 112.2L35.0 156.3M185.1 112.2L14.9 112.2M185.1 112.2L21.8 64.3M185.1 112.2L53.5 27.7M165.0 156.3L124.2 182.5M165.0 156.3L75.8 182.5M165.0 156.3L35.0 156.3M165.0 156.3L14.9 112.2M165.0 156.3L21.8 64.3M165.0 156.3L53.5 27.7M124.2 182.5L75.8 182.5M124.2 182.5L35.0 156.3M124.2 182.5L14.9 112.2M124.2 182.5L21.8 64.3M124.2 182.5L53.5 27.7M75.8 182.5L35.0 156.3M75.8 182.5L14.9 112.2M75.8 182.5L21.8 64.3M75.8 182.5L53.5 27.7M35.0 156.3L14.9 112.2M35.0 156.3L21.8 64.3M35.0 156.3L53.5 27.7M14.9 112.2L21.8 64.3M14.9 112.2L53.5 27.7M21.8 64.3L53.5 27.7" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width=".6"/>
+          <g fill="currentColor"><circle cx="100.0" cy="14.0" r="2.6"/><circle cx="146.5" cy="27.7" r="2.6"/><circle cx="178.2" cy="64.3" r="2.6"/><circle cx="185.1" cy="112.2" r="2.6"/><circle cx="165.0" cy="156.3" r="2.6"/><circle cx="124.2" cy="182.5" r="2.6"/><circle cx="75.8" cy="182.5" r="2.6"/><circle cx="35.0" cy="156.3" r="2.6"/><circle cx="14.9" cy="112.2" r="2.6"/><circle cx="21.8" cy="64.3" r="2.6"/><circle cx="53.5" cy="27.7" r="2.6"/></g>
+        </svg>
+        <h3 class="pair__title">Together, badly</h3>
+        <p>Chatty peer-to-peer setups fail the other way. The agents drown in coordination overhead and hand unverified assumptions to each other.</p>
+        <p>They burn orders of magnitude more tokens, and errors compound faster than insight does.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- II. The premise -->
+<section class="premise">
+  <div class="wrap wrap--narrow">
+    <p class="premise__line reveal">Breakthrough performance on hard problems comes from <em>coordinated relay swarms</em> governed by strict verifiers.</p>
+    <p class="premise__sub reveal">Kestrel runs discovery as a sequence of verified relay cycles. Each cycle advances one shared frontier, and nothing else is allowed to.</p>
+  </div>
+</section>
+
+<!-- III. The relay -->
+<section class="relay" id="relay">
+  <div class="wrap">
+    <h2 class="display display--center reveal">One cycle, five moves.</h2>
+
+    <div class="relay__body">
+      <div class="relay__figure" aria-hidden="true">
+        <svg viewBox="0 0 400 400" class="cycle" id="cycle-fig">
+          <circle cx="200" cy="200" r="150" class="cycle__ring"/>
+          <circle cx="200" cy="200" r="150" class="cycle__ring cycle__ring--inner" transform="scale(.62) translate(122.6 122.6)"/>
+          <g class="cycle__marker" id="cycle-marker"><line x1="200" y1="200" x2="200" y2="50" class="cycle__spoke"/></g>
+          <g class="cycle__stations">
+            <g class="station is-active" data-i="0" transform="translate(200 50)"><circle r="5"/><text y="-16" text-anchor="middle">Frame</text></g>
+            <g class="station" data-i="1" transform="translate(342.7 153.7)"><circle r="5"/><text x="16" y="4">Dispatch</text></g>
+            <g class="station" data-i="2" transform="translate(288.2 321.3)"><circle r="5"/><text y="26" text-anchor="middle">Execute</text></g>
+            <g class="station" data-i="3" transform="translate(111.8 321.3)"><circle r="5"/><text y="26" text-anchor="middle">Verify</text></g>
+            <g class="station" data-i="4" transform="translate(57.3 153.7)"><circle r="5"/><text x="-16" y="4" text-anchor="end">Promote</text></g>
+          </g>
+          <text x="200" y="193" text-anchor="middle" class="cycle__center">Verified</text>
+          <text x="200" y="217" text-anchor="middle" class="cycle__center cycle__center--it">frontier</text>
+        </svg>
+      </div>
+
+      <ol class="steps">
+        <li class="step is-active" data-i="0">
+          <span class="step__n">01</span>
+          <h3>Frame the problem and keep a frontier</h3>
+          <p>A run starts with an open objective, a baseline and explicit verification criteria. Instead of an ever-growing transcript, Kestrel keeps one versioned <strong>Verified Frontier</strong>.</p>
+          <p>It holds only what has been proven: the strongest verified artifact or hypothesis so far, the evidence behind it, and a compact record of dead ends already ruled out.</p>
+        </li>
+        <li class="step" data-i="1">
+          <span class="step__n">02</span>
+          <h3>Send a fresh wave from verified state</h3>
+          <p>Each cycle dispatches a parallel wave of short-lived workers. They start with a clean context anchored to the frontier, so none inherits the tunnel vision of earlier attempts.</p>
+          <p>The wave is spread across hypothesis angles, search strategies and model families, so it covers different regions of the search space instead of variations on one guess.</p>
+        </li>
+        <li class="step" data-i="2">
+          <span class="step__n">03</span>
+          <h3>Make every trajectory show its work</h3>
+          <p>Each trajectory runs in an isolated environment with the tools its domain needs: code execution, simulations, test harnesses or structured retrieval.</p>
+          <p>Fluent prose does not count as progress. A candidate has to produce something inspectable that stands on its own: a patch, a measurement, a formal derivation or a falsifiable claim.</p>
+        </li>
+        <li class="step" data-i="3">
+          <span class="step__n">04</span>
+          <h3>Let an outside verifier decide</h3>
+          <p>Every candidate leaves its sandbox and meets a Verifier Gate that is decoupled from the agent that produced it. Candidates that regress, break constraints or make unsupported claims are pruned at once.</p>
+          <p>Each failure is distilled into a short negative constraint, so later waves do not spend compute on paths already falsified.</p>
+        </li>
+        <li class="step" data-i="4">
+          <span class="step__n">05</span>
+          <h3>Promote, then hand off almost nothing</h3>
+          <p>Only a candidate that clears the gate and strictly beats the baseline joins the frontier. If branches in one wave find complementary gains, a synthesis pass merges them and verification runs again on the result before state advances.</p>
+          <p>Raw agent chat logs never cross a cycle boundary. The next wave receives three things.</p>
+          <dl class="handoff">
+            <div><dt>The frontier</dt><dd>the promoted artifact</dd></div>
+            <div><dt>The evidence</dt><dd>its verified measurements</dd></div>
+            <div><dt>The limits</dt><dd>concise eliminated-path constraints</dd></div>
+          </dl>
+        </li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- IV. The gate -->
+<section class="gate" id="gate">
+  <div class="wrap">
+    <h2 class="display display--center reveal">Candidates are cheap.<br><em>Knowing which one is progress is the work.</em></h2>
+  </div>
+  <div class="gate__stage">
+    <canvas id="gate-canvas" role="img" aria-label="Many candidate lines fan out from the frontier toward a vertical gate. Most stop short or are rejected at the gate. Three pass, merge, and become the new frontier."></canvas>
+  </div>
+  <div class="wrap">
+    <div class="gate__lower">
+      <p class="gate__lede reveal">Verifiers are specific to the domain. Where ground truth is complete they are deterministic. Where it is only partial, they are adversarial.</p>
+      <ul class="index reveal">
+        <li><span>Deterministic test suites</span></li>
+        <li><span>Benchmark harnesses</span></li>
+        <li><span>Constraint solvers</span></li>
+        <li><span>Invariant checkers</span></li>
+        <li><span>Targeted adversarial audits</span><small>where ground truth is partial</small></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- V. The pool -->
+<section class="pool" id="pool">
+  <div class="wrap">
+    <div class="pool__grid">
+      <div class="pool__text">
+        <h2 class="display reveal">Spend frontier intelligence where it earns its cost.</h2>
+        <p class="reveal">Each stage of discovery has different economics. Frontier models on every rollout would shrink the swarm. Weak models everywhere would miss the non-obvious breakthrough and the subtle verifier bug.</p>
+        <p class="reveal">So Kestrel routes roles across a mixed pool. Fast, lower-cost and open-weight models run the wide, parallel exploration and the high-throughput experiments. Frontier reasoning models take the few steps with leverage.</p>
+        <ul class="roles reveal">
+          <li>Reframing a search space that has stalled</li>
+          <li>Synthesizing discoveries across winning branches</li>
+          <li>Scrutinizing edge cases at the verifier boundary</li>
+        </ul>
+      </div>
+      <div class="pool__figure reveal" id="pool-figure"></div>
+    </div>
+  </div>
+</section>
+
+<!-- VI. Focus -->
+<section class="focus" id="focus">
+  <div class="wrap">
+    <h2 class="display display--center reveal">Built for problems that outlast one model.</h2>
+    <ol class="ledger">
+      <li class="reveal">
+        <span class="ledger__n">i</span>
+        <h3>Multi-stage discovery</h3>
+        <p>Scientific and engineering work that needs iterative hypotheses, isolated experiments and verified synthesis across many cycles.</p>
+      </li>
+      <li class="reveal">
+        <span class="ledger__n">ii</span>
+        <h3>Hard optimization</h3>
+        <p>Targets where escaping a local optimum through structured parallel exploration matters more than one fluent pass.</p>
+      </li>
+      <li class="reveal">
+        <span class="ledger__n">iii</span>
+        <h3>Self-hosted, inspectable runs</h3>
+        <p>Execution on compute and model providers you control, with bounded cycle budgets and full provenance from the first baseline to the final frontier.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+</main>
+
+<footer class="colophon" id="colophon">
+  <canvas class="colophon__canvas" id="colophon-canvas" aria-hidden="true"></canvas>
+  <div class="colophon__inner">
+    <p class="colophon__name">Kestrel</p>
+    <p class="colophon__line">Autonomous research swarms for long-horizon scientific and engineering discovery.</p>
+    <p class="colophon__by">Active research and engineering by <strong>Mohsin Iqbal</strong>.</p>
+    <p class="colophon__source" data-source-slot><span data-source-pending>The source is not public yet.</span><a data-source-link hidden>Source on GitHub <span aria-hidden="true">&#8599;</span></a></p>
+  </div>
+</footer>
+
+</body>
+</html>
