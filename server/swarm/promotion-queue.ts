@@ -25,6 +25,9 @@ export interface Winner {
 
 export type QueueOutcome = { status: "promoted"; epoch: number; score: number } | { status: "rejected"; reason: PromotionRejection; detail?: string };
 
+/** An outcome with how long the queue worked on the winner, not counting its wait behind others. */
+export type SettledOutcome = QueueOutcome & { ms: number };
+
 export interface QueueDeps {
   runId: string;
   programId: string;
@@ -61,7 +64,7 @@ export class PromotionQueue {
     return run;
   }
 
-  submit(w: Winner): Promise<QueueOutcome> {
+  submit(w: Winner): Promise<SettledOutcome> {
     const item = { trajectoryId: w.trajectoryId, candidate: w.candidate, score: w.score, island: w.island, kind: w.kind } as const;
     this.items.push({ ...item, status: "waiting" });
     if (this.items.length > MAX_ITEMS) this.items.shift();
@@ -70,9 +73,10 @@ export class PromotionQueue {
     return this.serial(async () => {
       this.pending--;
       this.items[slot()] = { ...item, status: "processing" };
+      const started = Date.now();
       const outcome = await this.process(w);
       this.items[slot()] = outcome.status === "promoted" ? { ...item, status: "promoted", epoch: outcome.epoch } : { ...item, status: "rejected", reason: outcome.reason };
-      return outcome;
+      return { ...outcome, ms: Date.now() - started };
     });
   }
 
@@ -178,10 +182,10 @@ export class PromotionQueue {
    * Runs a wave's winners through the queue best first. When two or more winners came in and some could not be promoted by their
    * own merge, the synthesis tier is asked to combine them and its result goes through the same queue.
    */
-  async settleWave(winners: Winner[], wave: number): Promise<{ outcomes: Map<string, QueueOutcome>; synthesisError?: Error }> {
+  async settleWave(winners: Winner[], wave: number): Promise<{ outcomes: Map<string, SettledOutcome>; synthesisError?: Error }> {
     const { archive, store, programId, spec, synthesizer, emit, runId, signal } = this.deps;
     const ordered = [...winners].sort((a, b) => (a.score === b.score ? 0 : archive.better(a.score, b.score) ? -1 : 1));
-    const outcomes = new Map<string, QueueOutcome>();
+    const outcomes = new Map<string, SettledOutcome>();
     for (const w of ordered) outcomes.set(w.trajectoryId, await this.submit(w));
     const leftovers = ordered.filter((w) => {
       const o = outcomes.get(w.trajectoryId)!;

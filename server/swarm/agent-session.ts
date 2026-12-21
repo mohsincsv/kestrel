@@ -45,6 +45,7 @@ export class SessionMeter {
     private readonly cascade: ModelCascade,
     private readonly runId: string,
     readonly maxTurns: number,
+    private readonly trajectoryId?: string,
   ) {}
 
   /** Reserves the next call. Throws SpendCapError or TurnCapError, and the caller must not send the request then. */
@@ -53,7 +54,7 @@ export class SessionMeter {
     if (this.calls >= this.maxTurns) throw new TurnCapError(`the session used its ${this.maxTurns} model calls`);
     const limit = this.cascade.outputLimit();
     if (!(modelMaxTokens > 0) || modelMaxTokens > limit) throw new WorkerError(`the session's model may write ${modelMaxTokens || "an unknown number of"} tokens a call, over the cascade's ${limit} limit, so a call cannot be priced`);
-    this.ticket = this.cascade.beginCall(this.runId, "explore", { inputBytes: Buffer.byteLength(requestJson), maxTokens: modelMaxTokens });
+    this.ticket = this.cascade.beginCall(this.runId, "explore", { inputBytes: Buffer.byteLength(requestJson), maxTokens: modelMaxTokens, trajectoryId: this.trajectoryId });
     this.calls++;
   }
 

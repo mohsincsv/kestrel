@@ -171,6 +171,13 @@ export class FrontierArchive {
     return isBetter(this.cfg.direction, a, b);
   }
 
+  /** How much of the niche grid the islands fill between them, or undefined for a program without niches. */
+  nicheFill(): { filled: number; total: number } | undefined {
+    if (!this.cfg.niches.length) return undefined;
+    const filled = new Set(this.state.islands.flatMap((i) => i.niches.map((n) => n.key)));
+    return { filled: filled.size, total: this.cfg.niches.reduce((cells, n) => cells * n.bins, 1) };
+  }
+
   private write(expectedEpoch: number, change: (next: FrontierState) => boolean): boolean {
     if (expectedEpoch !== this.state.epoch) throw new StaleEpochError(expectedEpoch, this.state.epoch);
     const next = structuredClone(this.state);

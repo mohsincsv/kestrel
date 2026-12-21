@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import type { CascadeConfig, CascadePurpose, LedgerLine, RunSpend, SpendSummary, SwarmEventInput } from "../../shared/swarm.js";
 import type { ModelTier } from "../../shared/types.js";
 import type { Clock } from "./clock.js";
+import { type ModelUse, NO_USE } from "./cost-book.js";
 import { appendJsonLine, ensureLineEnd, readJson, readJsonLines, writeJsonAtomic } from "./program-store.js";
 import { SpecError } from "./spec.js";
 
@@ -143,6 +144,8 @@ interface Reservation {
 export class SpendLedger {
   private byDay = new Map<string, { usd: number; calls: number }>();
   private byRun = new Map<string, { usd: number; calls: number }>();
+  /** Calls settled by this process only: a trajectory never outlives the process that runs it. */
+  private byTrajectory = new Map<string, ModelUse>();
   private open = new Map<string, Reservation>();
   private recentLines: LedgerEntry[] = [];
 
@@ -188,6 +191,11 @@ export class SpendLedger {
     return this.byRun.get(runId)?.usd ?? 0;
   }
 
+  /** What the calls made for one trajectory came to. */
+  useOf(trajectoryId: string): ModelUse {
+    return this.byTrajectory.get(trajectoryId) ?? NO_USE;
+  }
+
   dayUsd(day = this.today()): number {
     return this.byDay.get(day)?.usd ?? 0;
   }
@@ -215,6 +223,10 @@ export class SpendLedger {
     const full: LedgerEntry = { at: this.clock.now(), day: res.day, runId: res.runId, reservedUsd: res.usd, status: "ok", ...entry, ...(entry.costUsd > res.usd ? { overrun: true as const } : {}) };
     appendJsonLine(this.file, full);
     this.count(full);
+    if (full.trajectoryId) {
+      const u = this.useOf(full.trajectoryId);
+      this.byTrajectory.set(full.trajectoryId, { calls: u.calls + 1, inputTokens: u.inputTokens + full.inputTokens, outputTokens: u.outputTokens + full.outputTokens, usd: u.usd + full.costUsd });
+    }
     this.recentLines = [...this.recentLines, full].slice(-RECENT_LINES);
     return full;
   }
@@ -316,7 +328,7 @@ export class ModelCascade {
    * the request's UTF-8 bytes (plus a fixed overhead) and output is capped by `maxTokens`, at most the cascade's own limit.
    * A call that bills more than it reserved is recorded as billed, flagged, and stops the run's model calls.
    */
-  beginCall(runId: string, purpose: CascadePurpose, call: { inputBytes: number; maxTokens?: number }): CallTicket {
+  beginCall(runId: string, purpose: CascadePurpose, call: { inputBytes: number; maxTokens?: number; trajectoryId?: string }): CallTicket {
     const cfg = this.deps.config();
     const state = this.runs.get(runId);
     if (state?.halted) throw this.haltedError(runId, state);
@@ -327,12 +339,13 @@ export class ModelCascade {
     const res = ledger.reserve(runId, this.upperBound(tier, call.inputBytes, maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
     const table = (inTok: number, outTok: number) => (inTok * price.inputPerMTok + outTok * price.outputPerMTok) / 1_000_000;
     let settled = false;
+    const owner = call.trajectoryId ? { trajectoryId: call.trajectoryId } : {};
     const record = (entry: Parameters<SpendLedger["settle"]>[1]) => {
       if (settled) throw new Error("a call settles once");
       settled = true;
-      const written = ledger.settle(res, entry);
+      const written = ledger.settle(res, { ...entry, ...owner });
       if (written.overrun && state) state.halted = true;
-      this.deps.emit(runId, { type: "spend", purpose, tier, costUsd: written.costUsd, runUsd: ledger.runUsd(runId), dayUsd: ledger.dayUsd() });
+      this.deps.emit(runId, { type: "spend", ...owner, purpose, tier, costUsd: written.costUsd, runUsd: ledger.runUsd(runId), dayUsd: ledger.dayUsd() });
     };
     return {
       tier,
@@ -359,8 +372,9 @@ export class ModelCascade {
    * One model call. Throws SpendCapError, without calling the model, when the call could take spend past a cap. A call that
    * errors or is aborted is charged what it reported using, or its whole reservation when it reported nothing.
    */
-  async complete(runId: string, purpose: CascadePurpose, req: Omit<ModelRequest, "maxTokens"> & { maxTokens?: number }): Promise<ModelReply & { tier: ModelTier }> {
-    const ticket = this.beginCall(runId, purpose, { inputBytes: Buffer.byteLength(req.system ?? "") + Buffer.byteLength(req.prompt), maxTokens: req.maxTokens });
+  async complete(runId: string, purpose: CascadePurpose, call: Omit<ModelRequest, "maxTokens"> & { maxTokens?: number; trajectoryId?: string }): Promise<ModelReply & { tier: ModelTier }> {
+    const { trajectoryId, ...req } = call;
+    const ticket = this.beginCall(runId, purpose, { inputBytes: Buffer.byteLength(req.system ?? "") + Buffer.byteLength(req.prompt), maxTokens: req.maxTokens, trajectoryId });
     let reply: ModelReply;
     try {
       reply = await this.deps.client.complete(ticket.tier, { ...req, maxTokens: ticket.maxTokens });

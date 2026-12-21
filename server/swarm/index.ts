@@ -339,6 +339,7 @@ export class SwarmService {
       processTag: this.deps.processTag,
       workerGraceMs: this.deps.workerGraceMs,
       spendUsd: () => this.ledger.runUsd(runId),
+      useOf: (id) => this.ledger.useOf(id),
       rng: this.deps.rng ?? mulberry32((this.deps.seed ?? Date.now()) + this.runProgram.size),
       emit: (e) => this.emit(runId, e),
       save: (d) => {
@@ -436,4 +437,6 @@ const summaryOf = (d: RunSummary): RunSummary => ({
   bestScore: d.bestScore,
   promotions: d.promotions,
   spendUsd: d.spendUsd,
+  ...(d.cost ? { cost: d.cost } : {}),
+  ...(d.coverage ? { coverage: d.coverage } : {}),
 });
