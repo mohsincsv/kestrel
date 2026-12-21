@@ -76,6 +76,10 @@ p { max-width: 34em; color: var(--ink-2); }
   text-decoration: none; color: var(--mute); transition: color 0.2s;
 }
 .topbar__nav a:hover, .topbar__nav a.on { color: var(--ink); }
+.gh { width: 1.15em; height: 1.15em; fill: currentColor; vertical-align: -0.2em; margin-right: 0.5em; }
+.topbar__gh { display: inline-flex; align-items: center; }
+.topbar__gh .gh { width: 17px; height: 17px; margin-right: 0; vertical-align: 0; }
+.topbar__nav a[hidden] { display: none; }
 
 /* ------------------------------------------------------------ hero */
 .hero {
