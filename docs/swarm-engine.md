@@ -29,7 +29,7 @@ Read this page, then `shared/swarm.ts` (every data shape), then the module you c
 | `change-set.ts` | Diffs, fingerprints and the three-way file merge. |
 | `frontier-archive.ts` | `FrontierArchive`: the head and the epoch; every write is a compare-and-swap on `frontierEpoch`. `IslandPool`: the rules for elites on 3 to 5 islands, optional MAP-Elites niches, ring migration, culling and parent choice. |
 | `tabu-memory.ts` | Fingerprinted failures with a bound, a TTL in waves, in-wave duplicate detection and the aspiration rule. |
-| `briefs.ts` | What each worker of a wave is asked to do differently: its strategy, its angle and the score to aim for. |
+| `briefs.ts` | What each worker of a wave is asked to do differently: its strategy, its angle and the score to aim for. Also which model does it, when the owner added some to explore with. |
 | `tries.ts` | What a worker may try on its own copy before it submits: a check on rung 0 and code of its own, with their limits. |
 | `scheduler.ts` | Leases, fencing tokens, renewal, reclaim, handoffs and the legal trajectory moves. |
 | `paths.ts` | Path rules shared by artifacts, execroots and the protected-path check: scratch dir, case and Unicode folding, and the limits on a name's length and characters. |
@@ -57,7 +57,7 @@ Read this page, then `shared/swarm.ts` (every data shape), then the module you c
 7. A winner is promoted only if it beats the head, either merged onto it and through the whole ladder again, or as it stands when it already passed the ladder. For every promotion, with or without `minImprovement`, rung 2 is read for the head and for the merged candidate three times each, alternating, and the medians are compared. The scores recorded earlier under other load are never the evidence. A median inside the margin is not a promotion and is not remembered as a failure.
 8. A tabu change proceeds only if its rung 0 score beats the best rung 0 score seen in the run. Both are rung 0 scores, so the units match.
 9. A model call reserves an upper bound first: input tokens never exceed the prompt's UTF-8 bytes plus a fixed overhead, and output is capped by `maxTokens`. An agent session reserves each of its calls the same way, from the request pi is about to send. It is refused if that could pass the per-run or daily cap. A call that errors or is aborted is charged what it reported using, or its whole reservation. A call that bills more than it reserved is recorded as billed, flagged, and stops the run's model calls. The caps hold as long as the price table is at or above the provider's real prices.
-10. Exploration starts on the cheapest tier and moves up one tier after `stagnationWaves` waves without a promotion. Audit and synthesis use the top tier, and every call is in the ledger.
+10. Exploration starts on the cheapest tier and moves up one tier after `stagnationWaves` waves without a promotion. Audit and synthesis use the top tier, and every call is in the ledger. Models the owner adds to explore beside the tier's own are reserved at their own prices, never audit or synthesize, and are fixed when the run starts.
 11. A run starts only on a machine with an OS jail, unless the owner turns on `allowUnjailed`. A saved state file that cannot be read stops the run that needs it, with the file named, and never resets to defaults.
 12. One engine owns a Kestrel home at a time. A lock names its owner, and a lock whose owner is gone, or whose pid now belongs to another process, is taken over by one starter at a time. Starting the engine also removes the work directories (`kestrel-exec-<pid>-`, `kestrel-verify-<pid>-`, `kestrel-jail-<pid>-`) of processes that no longer run.
 13. A jailed command runs under limits: CPU seconds, file size, open files, a number of processes relative to what the user already runs, resident memory and scratch disk. macOS cannot set a memory rlimit, so a supervisor outside the jail polls memory and disk and kills the command that passes its cap.
@@ -79,7 +79,7 @@ KESTREL_HOME/
       runs/<runId>.jsonl    its events, one per line
   swarm/
     ledger.jsonl        every settled model call
-    cascade.json        routing rules, caps, price table
+    cascade.json        routing rules, caps, price table, extra explore models
     settings.json       the owner's safety switches
     engine.lock         the process that owns this home
 ```
@@ -114,6 +114,7 @@ Workers that all read the same prompt tend to make the same change. So each traj
 
 - No strategy repeats in a wave until every one has been given out. After that each goes where its island, then the run, has seen it least.
 - `angles` are the program's own ideas of where to look. They are spread the same way against the strategies, so a long run works through the pairs.
+- `explorers` in the cascade config are up to 4 models that explore beside the explore tier's own, each with its price per million tokens. A wave is spread over all of them, again against the strategies, and the brief on a trajectory's record names the model that did the work. The worker is not told. The list is empty by default. Escalation moves only the tier's own model. A model is refused when no connected provider offers it, both when the config is saved and when a run starts. Whether a second model helps depends on the program, so compare runs with and without it.
 - The goal is a verified score to aim for. `refine` is asked for a small step and `rethink` for a large one, and every goal clears `minImprovement`. A goal needs an end to aim at: the program's `target`, or zero for a score that should fall. A rising score with no `target` gets no goal, because it may have a ceiling nobody named.
 - A brief is only advice. The verifier judges every candidate the same way, whatever its worker was asked.
 
@@ -248,7 +249,7 @@ The lead agent has a `swarm` tool (`server/bridge/extensions/swarm.ts`) to list 
 
 ## Tests
 
-`scripts/e2e/u21-swarm-engine.ts` runs the engine in process with a manual clock, a mock model and mock workers, against the real sandbox, gate and rung scripts. Its `hardening` sections each reproduce one failure an adversarial review found and check that it no longer works. `scripts/e2e/u22-swarm-stack.ts` runs the whole stack over HTTP with the scripted fake model, including the lead's `swarm` tool and the feed milestones. `scripts/e2e/u24-agent-worker.ts` checks the agent worker in process (the candidate tool's confinement, the lease, the wall clock, the spend meter) and then through real pi sessions on the pool with scripted tool calls. `scripts/e2e/u25-run-costs.ts` checks that a run's costs add up to its ledger. `scripts/e2e/u26-islands.ts` checks that islands keep and build on their own designs. `scripts/e2e/u28-briefs.ts` checks that a wave's workers get different briefs. `scripts/e2e/u29-worker-tries.ts` checks what a worker can try on its copy and what that code cannot reach. `scripts/e2e/u27-example-noise.ts` times the bundled example for real, so it takes a few minutes. `scripts/e2e/u23-workbench.ts` drives the workbench in a browser.
+`scripts/e2e/u21-swarm-engine.ts` runs the engine in process with a manual clock, a mock model and mock workers, against the real sandbox, gate and rung scripts. Its `hardening` sections each reproduce one failure an adversarial review found and check that it no longer works. `scripts/e2e/u22-swarm-stack.ts` runs the whole stack over HTTP with the scripted fake model, including the lead's `swarm` tool and the feed milestones. `scripts/e2e/u24-agent-worker.ts` checks the agent worker in process (the candidate tool's confinement, the lease, the wall clock, the spend meter) and then through real pi sessions on the pool with scripted tool calls. `scripts/e2e/u25-run-costs.ts` checks that a run's costs add up to its ledger. `scripts/e2e/u26-islands.ts` checks that islands keep and build on their own designs. `scripts/e2e/u28-briefs.ts` checks that a wave's workers get different briefs. `scripts/e2e/u30-explorers.ts` checks that a wave is spread over the explore models and that each is charged at its own price. `scripts/e2e/u29-worker-tries.ts` checks what a worker can try on its copy and what that code cannot reach. `scripts/e2e/u27-example-noise.ts` times the bundled example for real, so it takes a few minutes. `scripts/e2e/u23-workbench.ts` drives the workbench in a browser.
 
 ## Limits to know
 

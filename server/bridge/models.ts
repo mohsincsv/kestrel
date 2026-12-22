@@ -89,9 +89,23 @@ export async function loadModels(): Promise<Models> {
   };
 }
 
-/** The model a session runs on: its tier's, with its output ceiling lowered when the record asks for that. */
-export function sessionModel(models: ResolvedModels, record: Pick<SessionRecord, "tier" | "maxOutputTokens">): Model<Api> {
-  const model = models.forTier(record.tier);
+/** A model by name on the live runtime, which is how one that belongs to no tier is reached. */
+export function namedModel(models: ResolvedModels, ref: { provider: string; model: string }): Model<Api> {
+  const model = models.runtime.getModel(ref.provider, ref.model);
+  if (!model) throw new Error(`no provider offers ${ref.provider}/${ref.model}`);
+  return model;
+}
+
+/** Whether a built-in provider has an account or a key, so a request to it can be answered. */
+export const isConnected = (models: Models, provider: string): boolean => models.builtins().has(provider) && models.runtime.getProviderAuthStatus(provider).configured;
+
+/** Whether a call to this model could be answered: its provider is connected or listed in models.json, and offers it. */
+export const offersModel = (models: Models, ref: { provider: string; model: string }): boolean =>
+  (Object.hasOwn(models.file().providers, ref.provider) || isConnected(models, ref.provider)) && models.runtime.getModel(ref.provider, ref.model) !== undefined;
+
+/** The model a session runs on: the one its record names or else its tier's, with its output ceiling lowered when the record asks for that. */
+export function sessionModel(models: ResolvedModels, record: Pick<SessionRecord, "tier" | "model" | "maxOutputTokens">): Model<Api> {
+  const model = record.model ? namedModel(models, record.model) : models.forTier(record.tier);
   const cap = record.maxOutputTokens;
   return cap && (!model.maxTokens || cap < model.maxTokens) ? { ...model, maxTokens: cap } : model;
 }

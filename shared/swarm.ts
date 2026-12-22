@@ -63,6 +63,8 @@ export const STRATEGIES: readonly Strategy[] = ["refine", "rethink", "simplify",
 /** What one worker is asked to do that the others in its wave are not. */
 export interface Brief {
   strategy: Strategy;
+  /** The model that does the work, when it is one of the owner's extra explore models. The worker is not told. */
+  model?: ModelRef;
   /** Where to look, one of the program's `angles`. */
   angle?: string;
   /** The verified score to aim for, when the program's scores have a known end to aim at. */
@@ -285,6 +287,15 @@ export interface TierPrice {
   outputPerMTok: number;
 }
 
+/** A model by its provider and id, as Settings names them. */
+export interface ModelRef {
+  provider: string;
+  model: string;
+}
+
+/** A model that explores beside the explore tier's own, with the price its calls are reserved at. */
+export interface Explorer extends ModelRef, TierPrice {}
+
 export interface CascadeConfig {
   /** Explore starts at its rule's tier and moves one tier up after this many waves in a row without a promotion. */
   stagnationWaves: number;
@@ -295,6 +306,8 @@ export interface CascadeConfig {
   maxOutputTokens: number;
   /** Used when a provider reports a zero cost (local and test models), and as the upper bound a call reserves. */
   prices: Record<ModelTier, TierPrice>;
+  /** A wave's workers are spread over the explore tier's model and these. Empty unless the owner adds some. */
+  explorers: Explorer[];
 }
 
 /** One settled model call in the spend ledger. */
@@ -305,7 +318,8 @@ export interface LedgerLine {
   /** The trajectory the call was made for, when it was made for one. */
   trajectoryId?: string;
   purpose: CascadePurpose;
-  tier: ModelTier;
+  /** Null when the call went to one of the extra explore models, which belong to no tier. */
+  tier: ModelTier | null;
   model: string;
   inputTokens: number;
   outputTokens: number;
@@ -451,7 +465,7 @@ export type SwarmEvent = EventBase &
     | { type: "promotion-rejected"; trajectoryId: string; reason: PromotionRejection }
     | { type: "synthesis"; trajectoryIds: string[]; outcome: "queued" | "empty" | "failed" | "skipped"; detail?: string }
     | { type: "audit"; trajectoryId: string; pass: boolean; reason: string }
-    | { type: "spend"; trajectoryId?: string; purpose: CascadePurpose; tier: ModelTier; costUsd: number; runUsd: number; dayUsd: number }
+    | { type: "spend"; trajectoryId?: string; purpose: CascadePurpose; tier: ModelTier | null; model?: string; costUsd: number; runUsd: number; dayUsd: number }
     | { type: "cascade-escalated"; from: ModelTier; to: ModelTier; wave: number }
     | { type: "wave-ended"; wave: number; stats: WaveStats }
     | { type: "run-stopped"; reason: RunStopReason; detail?: string }

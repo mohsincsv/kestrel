@@ -164,7 +164,10 @@ const FAKE_MODEL = {
   maxTokens: 4096,
 };
 
-export async function startStack(): Promise<Stack> {
+/** A second model on the fake provider, with a price, for tests that need two to choose from. */
+export const SECOND_MODEL = { ...FAKE_MODEL, id: "fake/second", name: "Second model", cost: { input: 0.4, output: 1.6, cacheRead: 0, cacheWrite: 0.5 } };
+
+export async function startStack(opts: { secondModel?: boolean } = {}): Promise<Stack> {
   for (const [role, port] of Object.entries(PORTS)) {
     if (await portOpen(port)) throw new Error(`port ${port} (${role}) is already in use; stop whatever holds it first`);
   }
@@ -176,7 +179,7 @@ export async function startStack(): Promise<Stack> {
     modelsFile,
     JSON.stringify({
       tiers: { economy: tier, balanced: tier, frontier: tier },
-      providers: { fake: { baseUrl: `http://127.0.0.1:${PORTS.fake}/v1`, api: "openai-completions", apiKey: "none", models: [FAKE_MODEL] } },
+      providers: { fake: { baseUrl: `http://127.0.0.1:${PORTS.fake}/v1`, api: "openai-completions", apiKey: "none", models: opts.secondModel ? [FAKE_MODEL, SECOND_MODEL] : [FAKE_MODEL] } },
     }),
   );
   writeFileSync(join(home, "config.json"), JSON.stringify({ ownerName: "Tester", leadName: null, kestrelOnly: true }));

@@ -88,6 +88,12 @@ function TrajectoryPanel({ trajectory, onClose }: { trajectory: Trajectory; onCl
               </dd>
             </>
           )}
+          {trajectory.brief?.model && (
+            <>
+              <dt className="k-label">Model</dt>
+              <dd className="k-num min-w-0 break-words" data-worker-model>{trajectory.brief.model.provider} · {trajectory.brief.model.model}</dd>
+            </>
+          )}
           <dt className="k-label">Rungs passed</dt>
           <dd className="k-num">{rungsPassed(trajectory)} of 3</dd>
           {paths.length > 0 && (

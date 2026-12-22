@@ -2,12 +2,12 @@ import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ArtifactRef, CascadeConfig, CascadeView, FrontierState, ProgramDetail, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings } from "../../shared/swarm.js";
+import type { ArtifactRef, CascadeConfig, CascadeView, FrontierState, ModelRef, ProgramDetail, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings } from "../../shared/swarm.js";
 import type { ModelTier } from "../../shared/types.js";
 import { type Clock, SystemClock } from "./clock.js";
 import { acquireEngineLock } from "./instance-lock.js";
 import { detectJail, type JailKind } from "./jail-cli.js";
-import { CascadeConfigStore, type ModelClient, ModelCascade, SpendLedger } from "./model-cascade.js";
+import { CascadeConfigStore, type ModelClient, ModelCascade, modelName, parseCascadeConfig, SpendLedger } from "./model-cascade.js";
 import { InvalidTreeError, isProgramId, type ProgramMeta, ProgramStore } from "./program-store.js";
 import { RunExecution } from "./run-loop.js";
 import { killAllChildren, SandboxRunner, sweepStaleWork } from "./sandbox.js";
@@ -38,6 +38,8 @@ export interface SwarmDeps {
   rng?: () => number;
   /** Which provider and model each tier is on right now, for the cascade view. */
   tiers?: () => Record<ModelTier, { provider: string; model: string }>;
+  /** Whether a connected provider offers a model. Without it, any name is taken. */
+  offers?: (ref: ModelRef) => boolean;
   /** The argv[0] verifier commands carry, so the guardian can reap them if Kestrel dies. */
   processTag?: string;
   /** How long a worker may ignore its abort before the engine gives up on it. */
@@ -304,6 +306,8 @@ export class SwarmService {
     this.requireProgram(programId);
     if (this.summarize(programId).activeRunId) throw new ConflictError("this program already has a run going; stop it first");
     if (this.cascadeConfig.problem) throw new ConflictError(`the cascade config could not be read, so the spend caps are unknown: ${this.cascadeConfig.problem}`);
+    const missing = this.notOffered(this.cascadeConfig.get());
+    if (missing.length) throw new ConflictError(`no connected provider offers ${missing.join(" or ")}. Connect it, or take it off the explore models in Models and budget.`);
     if (this.jailKind === "none" && !this.settings.get().allowUnjailed) throw new ConflictError("this machine has no OS jail, so candidate code could read the verifier's hidden files. Turn on allowUnjailed in the swarm settings to run anyway.");
     const { problem } = this.frontierOf(programId);
     if (problem) throw new ConflictError(`the program's frontier cannot be read, so a run would start over and overwrite it: ${problem}`);
@@ -404,8 +408,15 @@ export class SwarmService {
     }
   }
 
+  /** The extra explore models no connected provider can answer for. */
+  private notOffered(config: CascadeConfig): string[] {
+    return config.explorers.filter((e) => this.deps.offers?.(e) === false).map(modelName);
+  }
+
   setCascade(raw: unknown): CascadeConfig {
     try {
+      const missing = this.notOffered(parseCascadeConfig(raw));
+      if (missing.length) throw new SpecError(missing.map((name) => `no connected provider offers ${name}`));
       return this.cascadeConfig.set(raw);
     } catch (err) {
       if (err instanceof SpecError) throw new BadRequestError(`cascade config is invalid: ${err.problems.join("; ")}`);

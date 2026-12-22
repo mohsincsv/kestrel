@@ -1,5 +1,5 @@
 import { processTag } from "../guardian.js";
-import type { Models } from "../bridge/models.js";
+import { type Models, namedModel, offersModel } from "../bridge/models.js";
 import { SwarmService } from "./index.js";
 import { type ModelClient, ModelCallError } from "./model-cascade.js";
 import type { PiManagerPool } from "../bridge/pool.js";
@@ -21,7 +21,7 @@ function untilAborted<T>(call: Promise<T>, signal?: AbortSignal): Promise<T> {
 export function bridgeModelClient(models: Models): ModelClient {
   return {
     async complete(tier, req) {
-      const model = models.forTier(tier);
+      const model = req.model ? namedModel(models, req.model) : models.forTier(tier);
       const reply = await untilAborted(
         models.runtime.completeSimple(
           model,
@@ -60,5 +60,6 @@ export function createSwarmService(models: Models, home: string, pool: PiManager
     auditor: (cascade) => new PatchAuditor(cascade),
     processTag: processTag("service", "swarm-verify"),
     tiers: () => models.file().tiers,
+    offers: (ref) => offersModel(models, ref),
   });
 }

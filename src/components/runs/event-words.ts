@@ -59,7 +59,7 @@ export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
     case "wave-started":
       return { text: `Wave ${e.wave} started with ${e.size} workers on the ${e.exploreTier} tier.`, tone: "info" };
     case "trajectory-leased":
-      return { text: `Worker ${workerLabel(e.trajectoryId)} took a lease on island ${e.island + 1}${e.brief ? ` to ${STRATEGY[e.brief.strategy]}` : ""}${e.attempt > 1 ? `, try ${e.attempt}` : ""}.`, tone: "run" };
+      return { text: `Worker ${workerLabel(e.trajectoryId)} took a lease on island ${e.island + 1}${e.brief ? ` to ${STRATEGY[e.brief.strategy]}` : ""}${e.brief?.model ? ` with ${e.brief.model.model}` : ""}${e.attempt > 1 ? `, try ${e.attempt}` : ""}.`, tone: "run" };
     case "lease-expired":
       return { text: `Worker ${workerLabel(e.trajectoryId)} ran out of time and lost its lease.`, tone: "warn" };
     case "lease-reclaimed":
@@ -93,7 +93,7 @@ export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
     case "audit":
       return { text: `Audit of worker ${workerLabel(e.trajectoryId)}: ${e.pass ? "passed" : "failed"}. ${e.reason}`, tone: e.pass ? "ok" : "bad" };
     case "spend":
-      return { text: `Model call for ${e.purpose} on the ${e.tier} tier cost ${fmtUsd(e.costUsd)}. This run has spent ${fmtUsd(e.runUsd)}.`, tone: "quiet" };
+      return { text: `Model call for ${e.purpose} on ${e.tier ? `the ${e.tier} tier` : e.model} cost ${fmtUsd(e.costUsd)}. This run has spent ${fmtUsd(e.runUsd)}.`, tone: "quiet" };
     case "cascade-escalated":
       return { text: `No promotion for a while, so exploring moves from the ${e.from} tier to the ${e.to} tier.`, tone: "warn" };
     case "wave-ended":

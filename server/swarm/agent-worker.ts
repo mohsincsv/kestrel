@@ -48,15 +48,16 @@ export class AgentWorker implements WorkerDriver {
   async run(ctx: WorkerContext): Promise<void> {
     const { cascade, pool } = this.opts;
     const { handoff } = ctx;
+    const { model } = handoff.brief;
     const prompt = agentPrompt(handoff, this.maxTurns);
     // A session that could not afford even one call never opens.
-    cascade.assertAffordable(ctx.runId, "explore", { inputBytes: Buffer.byteLength(prompt) + Buffer.byteLength(BRIEF) + TOOL_SCHEMA_BYTES, maxTokens: cascade.outputLimit() });
+    cascade.assertAffordable(ctx.runId, "explore", { inputBytes: Buffer.byteLength(prompt) + Buffer.byteLength(BRIEF) + TOOL_SCHEMA_BYTES, maxTokens: cascade.outputLimit(), model });
 
-    const meter = new SessionMeter(cascade, ctx.runId, this.maxTurns, ctx.handoff.trajectoryId);
+    const meter = new SessionMeter(cascade, ctx.runId, this.maxTurns, handoff.trajectoryId, model);
     const access = { handoff, sandbox: ctx.sandbox, tries: ctx.tries, signal: ctx.signal, meter, renew: ctx.renew, changes: 0 };
     const id = `traj-${handoff.trajectoryId}-${randomBytes(3).toString("hex")}`;
     mkdirSync(this.cwd, { recursive: true });
-    const record: SessionRecord = { id, kind: "trajectory", agentId: "main", workspaceId: "swarm", cwd: this.cwd, tier: cascade.tierFor(ctx.runId, "explore"), createdAt: new Date().toISOString(), maxOutputTokens: cascade.outputLimit() };
+    const record: SessionRecord = { id, kind: "trajectory", agentId: "main", workspaceId: "swarm", cwd: this.cwd, tier: cascade.tierFor(ctx.runId, "explore"), ...(model ? { model } : {}), createdAt: new Date().toISOString(), maxOutputTokens: cascade.outputLimit() };
     attachTrajectory(id, access);
     let sessionFile: string | undefined;
     let timedOut = false;

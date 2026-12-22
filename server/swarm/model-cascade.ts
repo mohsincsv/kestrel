@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import type { CascadeConfig, CascadePurpose, LedgerLine, RunSpend, SpendSummary, SwarmEventInput } from "../../shared/swarm.js";
+import type { CascadeConfig, CascadePurpose, Explorer, LedgerLine, ModelRef, RunSpend, SpendSummary, SwarmEventInput, TierPrice } from "../../shared/swarm.js";
 import type { ModelTier } from "../../shared/types.js";
 import type { Clock } from "./clock.js";
 import { type ModelUse, NO_USE } from "./cost-book.js";
@@ -36,7 +36,11 @@ export const REQUEST_OVERHEAD_TOKENS = 2048;
 
 const nonNegative = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
 
+export const modelName = (m: ModelRef): string => `${m.provider}/${m.model}`;
+
 export interface ModelRequest {
+  /** Runs the call on this model and not the tier's. */
+  model?: ModelRef;
   system?: string;
   prompt: string;
   maxTokens: number;
@@ -68,7 +72,11 @@ export const DEFAULT_CASCADE: CascadeConfig = {
     balanced: { inputPerMTok: 1.5, outputPerMTok: 7.5 },
     frontier: { inputPerMTok: 5, outputPerMTok: 25 },
   },
+  explorers: [],
 };
+
+/** How many models may explore beside the tier's own. */
+export const MAX_EXPLORERS = 4;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -99,8 +107,20 @@ export function parseCascadeConfig(raw: unknown): CascadeConfig {
     const p = isRecord(rawPrices[t]) ? (rawPrices[t] as Record<string, unknown>) : {};
     prices[t] = { inputPerMTok: num(`prices.${t}.inputPerMTok`, p.inputPerMTok, 0, 10_000), outputPerMTok: num(`prices.${t}.outputPerMTok`, p.outputPerMTok, 0, 10_000) };
   }
+  const rawExplorers = r.explorers ?? [];
+  if (!Array.isArray(rawExplorers) || rawExplorers.length > MAX_EXPLORERS) problems.push(`explorers must be a list of up to ${MAX_EXPLORERS} models`);
+  const explorers = (Array.isArray(rawExplorers) ? rawExplorers : []).map((raw, i): Explorer => {
+    const e = isRecord(raw) ? raw : {};
+    const name = (key: "provider" | "model"): string => {
+      const v = typeof e[key] === "string" ? e[key].trim() : "";
+      if (!v || v.length > 200) problems.push(`explorers[${i}].${key} must be a name of up to 200 characters`);
+      return v;
+    };
+    return { provider: name("provider"), model: name("model"), inputPerMTok: num(`explorers[${i}].inputPerMTok`, e.inputPerMTok, 0, 10_000), outputPerMTok: num(`explorers[${i}].outputPerMTok`, e.outputPerMTok, 0, 10_000) };
+  });
+  if (new Set(explorers.map(modelName)).size < explorers.length) problems.push("explorers names the same model twice");
   if (problems.length) throw new SpecError(problems);
-  return { stagnationWaves, rules, perRunCapUsd, dailyCapUsd, maxOutputTokens, prices };
+  return { stagnationWaves, rules, perRunCapUsd, dailyCapUsd, maxOutputTokens, prices, explorers };
 }
 
 export class CascadeConfigStore {
@@ -244,6 +264,8 @@ interface RunCascade {
   stagnant: number;
   /** Set when a call billed more than it reserved. The price table is wrong, so the run makes no more calls. */
   halted: boolean;
+  /** The extra explore models as they were when the run started, so an edit to the config never strands a worker. */
+  explorers: Explorer[];
 }
 
 export interface CascadeDeps {
@@ -271,11 +293,25 @@ export class ModelCascade {
 
   beginRun(runId: string, runCapUsd?: number): void {
     const cfg = this.deps.config();
-    this.runs.set(runId, { capUsd: Math.min(runCapUsd ?? Infinity, cfg.perRunCapUsd), tierIndex: TIER_LADDER.indexOf(cfg.rules.explore), stagnant: 0, halted: false });
+    this.runs.set(runId, { capUsd: Math.min(runCapUsd ?? Infinity, cfg.perRunCapUsd), tierIndex: TIER_LADDER.indexOf(cfg.rules.explore), stagnant: 0, halted: false, explorers: cfg.explorers });
   }
 
   exploreTier(runId: string): ModelTier {
     return TIER_LADDER[this.runs.get(runId)?.tierIndex ?? TIER_LADDER.indexOf(this.deps.config().rules.explore)];
+  }
+
+  /** The models that explore in this run beside its tier's own. */
+  explorersOf(runId: string): readonly Explorer[] {
+    return this.runs.get(runId)?.explorers ?? [];
+  }
+
+  /** What a call runs on: its purpose's tier, or one of the run's extra explore models at that model's own price. */
+  private target(runId: string, purpose: CascadePurpose, model?: ModelRef): { tier: ModelTier; price: TierPrice; extra?: Explorer } {
+    const tier = this.tierFor(runId, purpose);
+    if (!model) return { tier, price: this.deps.config().prices[tier] };
+    const extra = purpose === "explore" ? this.explorersOf(runId).find((e) => modelName(e) === modelName(model)) : undefined;
+    if (!extra) throw new Error(`${modelName(model)} is not one of this run's explore models`);
+    return { tier, price: extra, extra };
   }
 
   capFor(runId: string): number {
@@ -304,18 +340,17 @@ export class ModelCascade {
     return this.deps.config().maxOutputTokens;
   }
 
-  /** The cost bound of a call that sends at most `inputBytes` and may produce `maxTokens`, at `tier`'s table price. */
-  private upperBound(tier: ModelTier, inputBytes: number, maxTokens: number): number {
-    const price = this.deps.config().prices[tier];
+  /** The cost bound of a call that sends at most `inputBytes` and may produce `maxTokens`, at `price`. */
+  private upperBound(price: TierPrice, inputBytes: number, maxTokens: number): number {
     return ((inputBytes + REQUEST_OVERHEAD_TOKENS) * price.inputPerMTok + maxTokens * price.outputPerMTok) / 1_000_000;
   }
 
   /** Throws SpendCapError when a call of this size could not be afforded now, without reserving anything. */
-  assertAffordable(runId: string, purpose: CascadePurpose, call: { inputBytes: number; maxTokens: number }): void {
+  assertAffordable(runId: string, purpose: CascadePurpose, call: { inputBytes: number; maxTokens: number; model?: ModelRef }): void {
     const state = this.runs.get(runId);
     if (state?.halted) throw this.haltedError(runId, state);
     const cfg = this.deps.config();
-    this.deps.ledger.check(runId, this.upperBound(this.tierFor(runId, purpose), call.inputBytes, call.maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
+    this.deps.ledger.check(runId, this.upperBound(this.target(runId, purpose, call.model).price, call.inputBytes, call.maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
   }
 
   private haltedError(runId: string, state: RunCascade): SpendCapError {
@@ -328,15 +363,16 @@ export class ModelCascade {
    * the request's UTF-8 bytes (plus a fixed overhead) and output is capped by `maxTokens`, at most the cascade's own limit.
    * A call that bills more than it reserved is recorded as billed, flagged, and stops the run's model calls.
    */
-  beginCall(runId: string, purpose: CascadePurpose, call: { inputBytes: number; maxTokens?: number; trajectoryId?: string }): CallTicket {
+  beginCall(runId: string, purpose: CascadePurpose, call: { inputBytes: number; maxTokens?: number; trajectoryId?: string; model?: ModelRef }): CallTicket {
     const cfg = this.deps.config();
     const state = this.runs.get(runId);
     if (state?.halted) throw this.haltedError(runId, state);
-    const tier = this.tierFor(runId, purpose);
-    const price = cfg.prices[tier];
+    const { tier, price, extra } = this.target(runId, purpose, call.model);
+    /** The tier as the record names it: an extra model belongs to none. */
+    const on = extra ? null : tier;
     const maxTokens = Math.min(call.maxTokens ?? cfg.maxOutputTokens, cfg.maxOutputTokens);
     const { ledger } = this.deps;
-    const res = ledger.reserve(runId, this.upperBound(tier, call.inputBytes, maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
+    const res = ledger.reserve(runId, this.upperBound(price, call.inputBytes, maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
     const table = (inTok: number, outTok: number) => (inTok * price.inputPerMTok + outTok * price.outputPerMTok) / 1_000_000;
     let settled = false;
     const owner = call.trajectoryId ? { trajectoryId: call.trajectoryId } : {};
@@ -345,25 +381,25 @@ export class ModelCascade {
       settled = true;
       const written = ledger.settle(res, { ...entry, ...owner });
       if (written.overrun && state) state.halted = true;
-      this.deps.emit(runId, { type: "spend", ...owner, purpose, tier, costUsd: written.costUsd, runUsd: ledger.runUsd(runId), dayUsd: ledger.dayUsd() });
+      this.deps.emit(runId, { type: "spend", ...owner, purpose, tier: on, ...(extra ? { model: modelName(extra) } : {}), costUsd: written.costUsd, runUsd: ledger.runUsd(runId), dayUsd: ledger.dayUsd() });
     };
     return {
       tier,
       maxTokens,
       succeed: (reply) => {
         if (!nonNegative(reply.inputTokens) || !nonNegative(reply.outputTokens) || !nonNegative(reply.costUsd)) {
-          record({ purpose, tier, model: String(reply.model), inputTokens: 0, outputTokens: 0, costUsd: res.usd, priced: "reservation", status: "failed" });
+          record({ purpose, tier: on, model: String(reply.model), inputTokens: 0, outputTokens: 0, costUsd: res.usd, priced: "reservation", status: "failed" });
           throw new ModelCallError("the model reported an unusable token count or cost, so the call was charged at its reservation");
         }
         const costUsd = reply.costUsd > 0 ? reply.costUsd : table(reply.inputTokens, reply.outputTokens);
-        record({ purpose, tier, model: reply.model, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens, costUsd, priced: reply.costUsd > 0 ? "provider" : "table" });
+        record({ purpose, tier: on, model: reply.model, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens, costUsd, priced: reply.costUsd > 0 ? "provider" : "table" });
       },
       fail: (err) => {
         const partial = err instanceof ModelCallError ? err.partial : undefined;
         const usable = partial && nonNegative(partial.inputTokens) && nonNegative(partial.outputTokens);
         const provider = usable && nonNegative(partial.costUsd) && partial.costUsd > 0;
         const cost = usable ? (provider ? partial.costUsd! : table(partial.inputTokens, partial.outputTokens)) : res.usd;
-        record({ purpose, tier, model: "unknown", inputTokens: usable ? partial.inputTokens : 0, outputTokens: usable ? partial.outputTokens : 0, costUsd: cost, priced: usable ? (provider ? "provider" : "table") : "reservation", status: "failed" });
+        record({ purpose, tier: on, model: extra?.model ?? "unknown", inputTokens: usable ? partial.inputTokens : 0, outputTokens: usable ? partial.outputTokens : 0, costUsd: cost, priced: usable ? (provider ? "provider" : "table") : "reservation", status: "failed" });
       },
     };
   }
@@ -374,7 +410,7 @@ export class ModelCascade {
    */
   async complete(runId: string, purpose: CascadePurpose, call: Omit<ModelRequest, "maxTokens"> & { maxTokens?: number; trajectoryId?: string }): Promise<ModelReply & { tier: ModelTier }> {
     const { trajectoryId, ...req } = call;
-    const ticket = this.beginCall(runId, purpose, { inputBytes: Buffer.byteLength(req.system ?? "") + Buffer.byteLength(req.prompt), maxTokens: req.maxTokens, trajectoryId });
+    const ticket = this.beginCall(runId, purpose, { inputBytes: Buffer.byteLength(req.system ?? "") + Buffer.byteLength(req.prompt), maxTokens: req.maxTokens, trajectoryId, model: req.model });
     let reply: ModelReply;
     try {
       reply = await this.deps.client.complete(ticket.tier, { ...req, maxTokens: ticket.maxTokens });

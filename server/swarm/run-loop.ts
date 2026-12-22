@@ -224,6 +224,7 @@ export class RunExecution {
       programId,
       spec,
       islands: spec.islands,
+      explorers: env.cascade.explorersOf(env.runId),
       leaseMs: settings.leaseMs,
       maxAttempts: settings.maxAttempts,
       rng: env.rng,

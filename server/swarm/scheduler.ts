@@ -1,4 +1,4 @@
-import type { ArtifactRef, Brief, Direction, Lease, Metrics, ProgramSpec, SubmissionRejection, SwarmEventInput, TabuEntry, Trajectory, TrajectoryStatus } from "../../shared/swarm.js";
+import type { ArtifactRef, Brief, Direction, Lease, Metrics, ModelRef, ProgramSpec, SubmissionRejection, SwarmEventInput, TabuEntry, Trajectory, TrajectoryStatus } from "../../shared/swarm.js";
 import { BriefBook } from "./briefs.js";
 import type { Clock, Timer } from "./clock.js";
 import type { FrontierArchive } from "./frontier-archive.js";
@@ -33,6 +33,8 @@ export interface SchedulerDeps {
   programId: string;
   spec: ProgramSpec;
   islands: number;
+  /** Models that explore beside the tier's own. A wave's workers are spread over them. */
+  explorers?: readonly ModelRef[];
   leaseMs: number;
   maxAttempts: number;
   rng: () => number;
@@ -72,7 +74,7 @@ export class SwarmScheduler {
   private readonly briefs: BriefBook;
 
   constructor(private readonly deps: SchedulerDeps) {
-    this.briefs = new BriefBook(deps.spec);
+    this.briefs = new BriefBook(deps.spec, deps.explorers);
   }
 
   get(id: string): Trajectory | undefined {
