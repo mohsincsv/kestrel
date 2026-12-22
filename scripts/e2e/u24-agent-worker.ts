@@ -344,6 +344,7 @@ const slowProgram = await create(makeProgram("Agent slow", { worker: "agent", ru
 const started = Date.now();
 const slow = await watch(slowProgram.id, {});
 const elapsed = Date.now() - started;
+check("the slow run got as far as its wave", slow.run.waves.length === 1, { stop: slow.run.stopReason, detail: slow.run.stopDetail, events: slow.events });
 const slowRequests = stack.fakeRequests().filter((r) => r.rule === "u24-agent-slow");
 check("an expired lease aborted the session mid-reply: the lease expired, the trajectory was abandoned, the run ended well before the reply would have", slow.events.some((e) => e.type === "lease-expired") && slow.run.waves[0].trajectories[0].status === "abandoned" && elapsed < 5500 && slowRequests.length === 1, { elapsed, status: slow.run.waves[0].trajectories[0].status });
 check("nothing was submitted from the expired session", !slow.events.some((e) => e.type === "trajectory-submitted"));

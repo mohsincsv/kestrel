@@ -1600,6 +1600,14 @@ await guard("runJailed", async () => {
     node(`require("fs").writeFileSync("cache.txt","remembered")`);
     const second = node(`console.log(require("fs").readdirSync(".").filter((n)=>n!==".tmp").join(","))`);
     check("P1: nothing a command leaves behind reaches the next command, so it cannot cache between spawns", second.stdout.trim() === "", second);
+    const box = new SandboxRunner({ denyPaths: [], jail: "auto", base: join(tmp, "crowd") }).create(new Map([["a.txt", Buffer.from("1")]]));
+    const busy = box.exec([process.execPath, "-e", "const t=Date.now();while(Date.now()-t<1200);console.log('finished')"], { timeoutMs: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    const crowd = Array.from({ length: 170 }, () => spawn("/bin/sleep", ["3"], { stdio: "ignore" }));
+    const survived = await busy;
+    for (const c of crowd) c.kill();
+    box.dispose();
+    check("a command is not killed because the user started many other processes while it ran", survived.code === 0 && survived.stdout.trim() === "finished", survived);
     const noFork = runJailed({ root, argv: ["/bin/sh", "-c", "sleep 1 & wait"], timeoutMs: 10000 });
     check("P1: a rung's command cannot start another process unless the verifier says so", noFork.status !== 0 || noFork.stderr.length > 0, noFork);
     const left = runJailed({ root, argv: ["/bin/sh", "-c", "sleep 30 & echo $!"], timeoutMs: 10000, processes: true });
