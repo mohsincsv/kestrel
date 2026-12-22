@@ -208,15 +208,20 @@ export function sandboxProfile(req: JailRequest): string {
 /**
  * Runs outside the jail and starts it. It applies the rlimits (the hard limit too, so the command cannot raise them), then watches
  * the command: macOS has no memory rlimit, so every 100 ms it adds up the resident memory of the command and everything under it, and
- * the size of the scratch directory, and kills the lot when either passes its cap. Arguments: file blocks, cpu seconds, open files,
- * extra processes, memory MB, disk MB, scratch dir, report file or "", then the command.
+ * the size of the scratch directory, and kills the lot when either passes its cap. The process ceiling goes on the command alone,
+ * because it counts everything the user runs: the supervisor starts helpers all the time, and unrelated work would kill it.
+ * Arguments: file blocks, cpu seconds, open files, extra processes, memory MB, disk MB, scratch dir, report file or "", then the command.
  */
 const SUPERVISOR = `PATH=/usr/bin:/bin:/usr/sbin:/sbin
 me=$(id -u)
-ulimit -c 0 && ulimit -f "$1" && ulimit -t "$2" && ulimit -n "$3" && ulimit -u $(( $(ps -U $me -o pid= | wc -l) + $4 )) || exit 70
-mem=$(($5 * 1024)) disk=$(($6 * 1024)) scratch=$7 report=$8
+ulimit -c 0 && ulimit -f "$1" && ulimit -t "$2" && ulimit -n "$3" || exit 70
+extra=$4 mem=$(($5 * 1024)) disk=$(($6 * 1024)) scratch=$7 report=$8
 shift 8
-if [ -n "$report" ]; then /usr/bin/time -l -o "$report" "$@" <&0 & else "$@" <&0 & fi
+run() {
+  ulimit -u $(( $(ps -U $me -o pid= | wc -l) + $extra )) || exit 70
+  if [ -n "$report" ]; then exec /usr/bin/time -l -o "$report" "$@"; else exec "$@"; fi
+}
+run "$@" <&0 &
 child=$!
 while kill -0 $child 2>/dev/null; do
   sleep 0.1
