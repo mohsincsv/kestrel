@@ -47,6 +47,7 @@ export const STOP_REASON: Record<RunStopReason, string> = {
   "target-reached": "the target score was reached",
   stagnated: "no promotion for too many waves in a row",
   "spend-cap": "a spend cap was reached",
+  "model-unavailable": "the model could not be reached",
   "stopped-by-owner": "you stopped it",
   interrupted: "Kestrel restarted before it finished",
   error: "it hit an error",

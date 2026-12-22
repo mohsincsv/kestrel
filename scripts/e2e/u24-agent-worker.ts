@@ -330,7 +330,7 @@ check("a session that would pass the run cap never starts: the model got no requ
 check("and the run stops for the cap", cappedRun.run.stopReason === "spend-cap", cappedRun.run.stopReason);
 await http("PUT", `${api}/cascade`, { config: { ...cfg, dailyCapUsd: 25 } });
 
-await http("PUT", `${api}/cascade`, { config: { ...cfg, perRunCapUsd: 0.01, dailyCapUsd: 25 } });
+await http("PUT", `${api}/cascade`, { config: { ...cfg, maxOutputTokens: 4096, perRunCapUsd: 0.01, dailyCapUsd: 25 } });
 const overlap = await create(makeProgram("Agent overlap", { worker: "agent", run: { waves: 1, waveSize: 3, concurrency: 3 } }, " #u24-hold"));
 const overlapRun = await watch(overlap.id, {});
 const sent = stack.fakeRequests().filter((r) => r.rule === "u24-agent-hold");

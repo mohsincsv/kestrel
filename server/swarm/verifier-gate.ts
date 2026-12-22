@@ -5,7 +5,6 @@ import type { ArtifactRef, Direction, Metrics, ProgramSpec, PruneReason, Rung, R
 import { diffTrees, isProtected } from "./change-set.js";
 import { isBetter } from "./frontier-archive.js";
 import { detectJail, type JailKind, toolchainDirs, workPrefix } from "./jail-cli.js";
-import { SpendCapError } from "./model-cascade.js";
 import { execLimited, removeTree, trustedEnv } from "./sandbox.js";
 import { type FileMap, type ProgramPaths, ProgramStore, writeTree } from "./program-store.js";
 import { Semaphore } from "./semaphore.js";
@@ -40,8 +39,8 @@ export interface GateDeps {
   signal?: AbortSignal;
   /** The argv[0] rung commands carry, so the guardian can reap them if Kestrel dies. */
   processTag?: string;
-  /** Called when a model call the gate made was refused by a spend cap. */
-  onSpendCap?: (err: SpendCapError) => void;
+  /** Told of every error behind a rung that could not run, since a model call the gate made may be what failed. */
+  onModelError?: (err: unknown) => void;
 }
 
 export interface Candidate {
@@ -274,7 +273,7 @@ export class VerifierGate {
   }
 
   private broke(rung: Rung, err: unknown): RungResult {
-    if (err instanceof SpendCapError) this.deps.onSpendCap?.(err);
+    this.deps.onModelError?.(err);
     return { rung, pass: false, note: `the verifier could not run: ${err instanceof Error ? err.message : String(err)}`, ms: 0 };
   }
 

@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
-import type { CascadeConfig, CascadePurpose, JailKind } from "../../../shared/swarm.js";
+import { type CascadeConfig, type CascadePurpose, CLAUDE_TIERS, type JailKind, type ModelSource } from "../../../shared/swarm.js";
 import type { ModelTier } from "../../../shared/types.js";
 import { swarmApi } from "../../lib/swarm-api.js";
 import { cn } from "../../lib/utils.js";
@@ -12,7 +12,7 @@ import { Button } from "../ui/button.js";
 import { Field, INPUT } from "../ui/field.js";
 import { Meter } from "../ui/meter.js";
 import { Loading, Notice, Page, PageHeading, Panel, SectionHead, Stat, StatStrip } from "../ui/page.js";
-import { Switch } from "../ui/primitives.js";
+import { Segmented, Switch } from "../ui/primitives.js";
 import { type ExplorerForm, explorerForms, explorerProblem, Explorers, explorersOf } from "./explorers.js";
 
 const TIERS: ModelTier[] = ["economy", "balanced", "frontier"];
@@ -59,6 +59,8 @@ function CascadePanel() {
   const refreshCascade = useSwarm((s) => s.refreshCascade);
   const setView = useApp((s) => s.setView);
   const [form, setForm] = useState<CapForm | null>(null);
+  const auth = useApp((s) => s.auth);
+  const [source, setSource] = useState<ModelSource>("connected");
   const [rules, setRules] = useState<CascadeConfig["rules"] | null>(null);
   const [explorers, setExplorers] = useState<ExplorerForm[]>([]);
   const [touched, setTouched] = useState(false);
@@ -67,9 +69,10 @@ function CascadePanel() {
   const saved = cascade?.config;
 
   // The form follows the server until the owner starts editing it.
-  const dirty = Boolean(saved && form && rules && (JSON.stringify(form) !== JSON.stringify(formOf(saved)) || JSON.stringify(rules) !== JSON.stringify(saved.rules) || JSON.stringify(explorers) !== JSON.stringify(explorerForms(saved.explorers))));
+  const dirty = Boolean(saved && form && rules && (source !== saved.source || JSON.stringify(form) !== JSON.stringify(formOf(saved)) || JSON.stringify(rules) !== JSON.stringify(saved.rules) || JSON.stringify(explorers) !== JSON.stringify(explorerForms(saved.explorers))));
   const follow = (c: CascadeConfig) => {
     setForm(formOf(c));
+    setSource(c.source);
     setRules(c.rules);
     setExplorers(explorerForms(c.explorers));
   };
@@ -89,7 +92,7 @@ function CascadePanel() {
     setBusy(true);
     setRefusal(null);
     try {
-      await swarmApi.setCascade({ ...saved, rules, explorers: explorersOf(explorers), stagnationWaves: Number(form.stagnationWaves), perRunCapUsd: Number(form.perRunCapUsd), dailyCapUsd: Number(form.dailyCapUsd) });
+      await swarmApi.setCascade({ ...saved, source, rules, explorers: explorersOf(explorers), stagnationWaves: Number(form.stagnationWaves), perRunCapUsd: Number(form.perRunCapUsd), dailyCapUsd: Number(form.dailyCapUsd) });
       await refreshCascade();
       setTouched(false);
       toast.success("Cascade saved", { description: "New runs use these rules and caps." });
@@ -103,6 +106,30 @@ function CascadePanel() {
   const set = (key: keyof CapForm) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
   return (
     <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4">
+      <div className="k-hairline flex flex-wrap items-center justify-between gap-3 rounded-overlay px-4 py-3" data-model-source={source}>
+        <div className="min-w-[14rem] flex-1">
+          <p className="text-body font-medium text-foreground">Runs use</p>
+          <p className="k-meta mt-0.5 max-w-[64ch] leading-5">
+            {source === "claude-code"
+              ? "Your Claude subscription, through the official Claude Code app signed in as you. Runs count toward your plan's limits. Spend is shown at API prices, so the caps still hold a run back."
+              : "The models you connected in Settings, billed by whoever provides them."}
+          </p>
+        </div>
+        <Segmented
+          aria-label="Runs use"
+          value={source}
+          onChange={(next) => !busy && setSource(next)}
+          options={[
+            { value: "connected", label: "Connected models" },
+            { value: "claude-code", label: "Claude subscription" },
+          ]}
+        />
+      </div>
+      {source === "claude-code" && auth && !auth.loggedIn && (
+        <Notice tone="warn" action={<Button type="button" size="sm" variant="soft" onClick={() => setView({ kind: "settings", section: "providers" })}>Open Providers</Button>}>
+          {auth.installed ? "Claude Code is signed out, so no run can start on it. Sign in from Settings, Providers." : "Claude Code is not installed, so no run can start on it. Settings, Providers says how to install it."}
+        </Notice>
+      )}
       <div className="k-hairline overflow-hidden rounded-overlay" role="table" aria-label="Model cascade">
         <div role="row" className="k-kicker grid grid-cols-[7rem_9rem_1fr] items-center gap-3 border-b border-(--hairline) px-4 py-2 @min-[48rem]:grid-cols-[7rem_9rem_1fr_1.4fr]">
           <span role="columnheader">Job</span>
@@ -113,7 +140,7 @@ function CascadePanel() {
         <div className="divide-y divide-(--hairline)">
           {PURPOSES.map((p) => {
             const tier = rules[p.id];
-            const model = cascade.tiers?.[tier];
+            const model = source === "claude-code" ? CLAUDE_TIERS[tier] : saved.source === "connected" ? cascade.tiers?.[tier] : null;
             return (
               <div key={p.id} role="row" data-cascade-row={p.id} className="grid grid-cols-[7rem_9rem_1fr] items-center gap-3 px-4 py-2.5 @min-[48rem]:grid-cols-[7rem_9rem_1fr_1.4fr]">
                 <span className="text-body font-medium text-foreground">{p.label}</span>
@@ -124,7 +151,7 @@ function CascadePanel() {
                     </option>
                   ))}
                 </select>
-                <span className="k-num min-w-0 truncate text-body">{model ? `${model.provider} · ${model.model}` : <span className="k-meta">No model connected for this tier</span>}</span>
+                <span className="k-num min-w-0 truncate text-body">{model ? `${model.provider} · ${model.model}` : <span className="k-meta">{saved.source === source ? "No model connected for this tier" : "Your connected model, shown once you save"}</span>}</span>
                 <span className="k-meta hidden @min-[48rem]:block">{p.what}</span>
               </div>
             );
@@ -284,7 +311,7 @@ export function BudgetPage() {
               )}
             </div>
           </Panel>
-          <SectionHead label="Cascade" hint="Each job runs on a tier. A tier is a model you connected in Settings." />
+          <SectionHead label="Cascade" hint="Which models runs use, and which tier each job runs on." />
           <CascadePanel />
           <SafetyPanel />
           <SectionHead label="Recent ledger lines" hint="The latest settled model calls." />

@@ -55,6 +55,7 @@ export const STOP_WORDS: Record<RunStopReason, string> = {
   "target-reached": "Target reached",
   stagnated: "Stagnated",
   "spend-cap": "Spend cap hit",
+  "model-unavailable": "Model unavailable",
   "stopped-by-owner": "Stopped by you",
   interrupted: "Interrupted",
   error: "Error",
@@ -66,7 +67,7 @@ export function runTone(run: Pick<RunSummary, "status" | "stopReason">): RunTone
   if (run.status === "running") return "run";
   if (run.stopReason === "waves-done" || run.stopReason === "target-reached") return "ok";
   if (run.stopReason === "error") return "bad";
-  if (run.stopReason === "spend-cap" || run.stopReason === "stagnated" || run.stopReason === "interrupted") return "warn";
+  if (run.stopReason === "spend-cap" || run.stopReason === "model-unavailable" || run.stopReason === "stagnated" || run.stopReason === "interrupted") return "warn";
   return "idle";
 }
 

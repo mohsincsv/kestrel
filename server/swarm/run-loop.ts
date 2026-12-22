@@ -4,7 +4,7 @@ import type { ModelTier } from "../../shared/types.js";
 import type { Clock } from "./clock.js";
 import { CostBook, type ModelUse } from "./cost-book.js";
 import { FrontierArchive } from "./frontier-archive.js";
-import { type ModelCascade, SpendCapError } from "./model-cascade.js";
+import { type ModelCascade, ModelUnavailableError, SpendCapError } from "./model-cascade.js";
 import { PromotionQueue, type Winner } from "./promotion-queue.js";
 import type { ProgramPaths, ProgramStore } from "./program-store.js";
 import type { SandboxRunner } from "./sandbox.js";
@@ -55,7 +55,8 @@ export class RunExecution {
   private readonly stopCtl = new AbortController();
   private stopRequested = false;
   private requestedReason: RunStopReason = "stopped-by-owner";
-  private capHit = false;
+  /** Set once no further model call can be made, with why. The wave in flight settles and the run ends. */
+  private halt?: { reason: RunStopReason; detail?: string };
   private stopReason?: RunStopReason;
   private stopDetail?: string;
   private endedAt?: number;
@@ -152,7 +153,7 @@ export class RunExecution {
         if (this.stopRequested) return this.finish(this.requestedReason);
         await this.runWave(wave);
         if (this.stopRequested) return this.finish(this.requestedReason);
-        if (this.capHit) return this.finish("spend-cap");
+        if (this.halt) return this.finish(this.halt.reason, this.halt.detail);
         if (this.targetReached()) return this.finish("target-reached");
         if (env.settings.stopAfterStagnantWaves > 0 && this.stagnant >= env.settings.stopAfterStagnantWaves) return this.finish("stagnated");
       }
@@ -162,6 +163,11 @@ export class RunExecution {
       if (this.stopRequested) return this.finish(this.requestedReason);
       return this.finish("error", err instanceof Error ? err.message : String(err));
     }
+  }
+
+  private noteModelError(err: unknown): void {
+    if (err instanceof SpendCapError) this.halt ??= { reason: "spend-cap" };
+    else if (err instanceof ModelUnavailableError) this.halt ??= { reason: "model-unavailable", detail: err.message };
   }
 
   private finish(reason: RunStopReason, detail?: string): RunSummary {
@@ -199,7 +205,7 @@ export class RunExecution {
       auditor: env.auditor,
       signal: this.stopCtl.signal,
       processTag: env.processTag,
-      onSpendCap: () => void (this.capHit = true),
+      onModelError: (err) => this.noteModelError(err),
     });
     const cfg = { direction: spec.direction, islands: spec.islands, slotsPerIsland: spec.slotsPerIsland, niches: spec.niches };
     const persist = (s: FrontierState) => store.writeFrontier(programId, s);
@@ -276,7 +282,7 @@ export class RunExecution {
       const candidate = env.store.putFiles(env.programId, files);
       scheduler.submit(t.id, token, candidate, changedPaths(changes), fingerprint(changes));
     } catch (err) {
-      if (err instanceof SpendCapError) this.capHit = true;
+      this.noteModelError(err);
       scheduler.fail(t.id, token, err instanceof Error ? err.message : String(err));
     } finally {
       this.costs.add(t.id, { workMs: env.clock.now() - started });
@@ -309,7 +315,7 @@ export class RunExecution {
     await Promise.all(
       Array.from({ length: settings.waveSize }, (_, index) =>
         slots.run(async () => {
-          if (this.stopRequested || this.capHit) return;
+          if (this.stopRequested || this.halt) return;
           const t = scheduler.claim(runId, wave, index);
           this.costs.add(t.id, { queueMs: env.clock.now() - startedAt });
           this.attempt(t);
@@ -326,7 +332,7 @@ export class RunExecution {
       scheduler.move(t.id, { ...scheduler.base(t), status: "queued", candidate: t.candidate, changedPaths: t.changedPaths, fingerprint: t.fingerprint, score: t.score, metrics: t.metrics, results: t.results });
     }
     const { outcomes, synthesisError } = await this.queue.settleWave(winners, wave);
-    if (synthesisError instanceof SpendCapError) this.capHit = true;
+    this.noteModelError(synthesisError);
     let promotedThisWave = 0;
     for (const [id, o] of outcomes) {
       this.costs.add(id, { promoteMs: o.ms });
@@ -373,7 +379,7 @@ export class RunExecution {
 
   /** A verification that threw becomes a pruned trajectory, so one failed check can never take the run or the bridge down with it. */
   private verifyBroke(t: Status<"submitted">, err: unknown): null {
-    if (err instanceof SpendCapError) this.capHit = true;
+    this.noteModelError(err);
     console.error(`[swarm] verifying ${t.id} failed: ${err instanceof Error ? err.message : String(err)}`);
     try {
       this.scheduler.move(t.id, { ...this.scheduler.base(t), status: "pruned", candidate: t.candidate, reason: "verifier-error", rung: null, results: [] });

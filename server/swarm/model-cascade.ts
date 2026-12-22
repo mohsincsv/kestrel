@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import type { CascadeConfig, CascadePurpose, Explorer, LedgerLine, ModelRef, RunSpend, SpendSummary, SwarmEventInput, TierPrice } from "../../shared/swarm.js";
+import { type CascadeConfig, type CascadePurpose, CLAUDE_CODE, CLAUDE_TIERS, type Explorer, type LedgerLine, type ModelRef, type ModelSource, type RunSpend, type SpendSummary, type SwarmEventInput, type TierPrice } from "../../shared/swarm.js";
 import type { ModelTier } from "../../shared/types.js";
 import type { Clock } from "./clock.js";
 import { type ModelUse, NO_USE } from "./cost-book.js";
@@ -28,6 +28,13 @@ export class ModelCallError extends Error {
     readonly partial?: { inputTokens: number; outputTokens: number; costUsd?: number },
   ) {
     super(message);
+  }
+}
+
+/** No call can be answered until the owner does something or a plan's limit resets, so the run ends instead of failing worker after worker. */
+export class ModelUnavailableError extends ModelCallError {
+  constructor(message: string, partial = { inputTokens: 0, outputTokens: 0, costUsd: 0 }) {
+    super(message, partial);
   }
 }
 
@@ -62,11 +69,12 @@ export interface ModelClient {
 }
 
 export const DEFAULT_CASCADE: CascadeConfig = {
+  source: "connected",
   stagnationWaves: 2,
   rules: { explore: "economy", audit: "frontier", synthesis: "frontier" },
   perRunCapUsd: 2,
   dailyCapUsd: 10,
-  maxOutputTokens: 4096,
+  maxOutputTokens: 16_384,
   prices: {
     economy: { inputPerMTok: 0.3, outputPerMTok: 1.2 },
     balanced: { inputPerMTok: 1.5, outputPerMTok: 7.5 },
@@ -89,6 +97,8 @@ export function parseCascadeConfig(raw: unknown): CascadeConfig {
     if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (int && !Number.isInteger(v))) problems.push(`${name} must be ${int ? "a whole number" : "a number"} from ${min} to ${max}`);
     return v as number;
   };
+  const source = (r.source ?? "connected") as ModelSource;
+  if (source !== "connected" && source !== CLAUDE_CODE) problems.push("source must be connected or claude-code");
   const stagnationWaves = num("stagnationWaves", r.stagnationWaves, 1, 50, true);
   const perRunCapUsd = num("perRunCapUsd", r.perRunCapUsd, 0, 100_000);
   const dailyCapUsd = num("dailyCapUsd", r.dailyCapUsd, 0, 1_000_000);
@@ -120,7 +130,7 @@ export function parseCascadeConfig(raw: unknown): CascadeConfig {
   });
   if (new Set(explorers.map(modelName)).size < explorers.length) problems.push("explorers names the same model twice");
   if (problems.length) throw new SpecError(problems);
-  return { stagnationWaves, rules, perRunCapUsd, dailyCapUsd, maxOutputTokens, prices, explorers };
+  return { source, stagnationWaves, rules, perRunCapUsd, dailyCapUsd, maxOutputTokens, prices, explorers };
 }
 
 export class CascadeConfigStore {
@@ -264,7 +274,8 @@ interface RunCascade {
   stagnant: number;
   /** Set when a call billed more than it reserved. The known prices are wrong, so the run makes no more calls. */
   halted: boolean;
-  /** The extra explore models as they were when the run started, so an edit to the config never strands a worker. */
+  /** The source and the extra explore models as they were when the run started, so an edit to the config never strands a worker. */
+  source: ModelSource;
   explorers: Explorer[];
 }
 
@@ -281,12 +292,16 @@ export interface CascadeDeps {
 interface CallTarget {
   tier: ModelTier;
   price: TierPrice;
+  /** The model by name, when it is not the connected one its tier names. */
+  model?: ModelRef;
   extra?: Explorer;
 }
 
 /** One reserved model call. Exactly one of its two settlements is called, once. */
 export interface CallTicket {
   tier: ModelTier;
+  /** The model to call, when it is not the connected one its tier names. */
+  model?: ModelRef;
   /** The most output the call may produce, which its reservation covers. */
   maxTokens: number;
   succeed(reply: Pick<ModelReply, "inputTokens" | "outputTokens" | "costUsd" | "model">): void;
@@ -302,7 +317,7 @@ export class ModelCascade {
 
   beginRun(runId: string, runCapUsd?: number): void {
     const cfg = this.deps.config();
-    this.runs.set(runId, { capUsd: Math.min(runCapUsd ?? Infinity, cfg.perRunCapUsd), tierIndex: TIER_LADDER.indexOf(cfg.rules.explore), stagnant: 0, halted: false, explorers: cfg.explorers });
+    this.runs.set(runId, { capUsd: Math.min(runCapUsd ?? Infinity, cfg.perRunCapUsd), tierIndex: TIER_LADDER.indexOf(cfg.rules.explore), stagnant: 0, halted: false, source: cfg.source, explorers: cfg.explorers });
   }
 
   exploreTier(runId: string): ModelTier {
@@ -314,13 +329,18 @@ export class ModelCascade {
     return this.runs.get(runId)?.explorers ?? [];
   }
 
+  /** What each tier runs on in this run, when that is not what Settings connects it to. */
+  private named(runId: string, tier: ModelTier): ModelRef | undefined {
+    return (this.runs.get(runId)?.source ?? this.deps.config().source) === CLAUDE_CODE ? CLAUDE_TIERS[tier] : undefined;
+  }
+
   /** What a call runs on: its purpose's tier, or one of the run's extra explore models at that model's own price. */
   private target(runId: string, purpose: CascadePurpose, model?: ModelRef): CallTarget {
     const tier = this.tierFor(runId, purpose);
-    if (!model) return { tier, price: this.deps.config().prices[tier] };
+    if (!model) return { tier, price: this.deps.config().prices[tier], model: this.named(runId, tier) };
     const extra = purpose === "explore" ? this.explorersOf(runId).find((e) => modelName(e) === modelName(model)) : undefined;
     if (!extra) throw new Error(`${modelName(model)} is not one of this run's explore models`);
-    return { tier, price: extra, extra };
+    return { tier, price: extra, model: { provider: extra.provider, model: extra.model }, extra };
   }
 
   capFor(runId: string): number {
@@ -350,9 +370,9 @@ export class ModelCascade {
   }
 
   /** The cost bound of a call that sends at most `inputBytes` and may produce `maxTokens`: at the owner's price, or the model's listed one where that is higher. */
-  private upperBound({ tier, price, extra }: CallTarget, inputBytes: number, maxTokens: number): number {
+  private upperBound({ tier, price, model }: CallTarget, inputBytes: number, maxTokens: number): number {
     const inputTokens = inputBytes + REQUEST_OVERHEAD_TOKENS;
-    const listed = this.deps.listed?.(extra ?? tier, inputTokens) ?? price;
+    const listed = this.deps.listed?.(model ?? tier, inputTokens) ?? price;
     return (inputTokens * Math.max(price.inputPerMTok, listed.inputPerMTok) + maxTokens * Math.max(price.outputPerMTok, listed.outputPerMTok)) / 1_000_000;
   }
 
@@ -397,6 +417,7 @@ export class ModelCascade {
     };
     return {
       tier,
+      ...(target.model ? { model: target.model } : {}),
       maxTokens,
       succeed: (reply) => {
         if (!nonNegative(reply.inputTokens) || !nonNegative(reply.outputTokens) || !nonNegative(reply.costUsd)) {
@@ -411,7 +432,7 @@ export class ModelCascade {
         const usable = partial && nonNegative(partial.inputTokens) && nonNegative(partial.outputTokens);
         const provider = usable && nonNegative(partial.costUsd) && partial.costUsd > 0;
         const cost = usable ? (provider ? partial.costUsd! : table(partial.inputTokens, partial.outputTokens)) : res.usd;
-        record({ purpose, tier: on, model: extra?.model ?? "unknown", inputTokens: usable ? partial.inputTokens : 0, outputTokens: usable ? partial.outputTokens : 0, costUsd: cost, priced: usable ? (provider ? "provider" : "table") : "reservation", status: "failed" });
+        record({ purpose, tier: on, model: target.model?.model ?? "unknown", inputTokens: usable ? partial.inputTokens : 0, outputTokens: usable ? partial.outputTokens : 0, costUsd: cost, priced: usable ? (provider ? "provider" : "table") : "reservation", status: "failed" });
       },
     };
   }
@@ -425,7 +446,7 @@ export class ModelCascade {
     const ticket = this.beginCall(runId, purpose, { inputBytes: Buffer.byteLength(req.system ?? "") + Buffer.byteLength(req.prompt), maxTokens: req.maxTokens, trajectoryId, model: req.model });
     let reply: ModelReply;
     try {
-      reply = await this.deps.client.complete(ticket.tier, { ...req, maxTokens: ticket.maxTokens });
+      reply = await this.deps.client.complete(ticket.tier, { ...req, model: ticket.model, maxTokens: ticket.maxTokens });
     } catch (err) {
       ticket.fail(err);
       throw err;

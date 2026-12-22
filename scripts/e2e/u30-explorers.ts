@@ -55,7 +55,7 @@ console.log("== the config");
 
 console.log("== the money");
 {
-  const config: CascadeConfig = { ...DEFAULT_CASCADE, perRunCapUsd: 0.05, explorers: [B] };
+  const config: CascadeConfig = { ...DEFAULT_CASCADE, maxOutputTokens: 4096, perRunCapUsd: 0.05, explorers: [B] };
   const asked: Array<ModelRef | undefined> = [];
   const events: Array<Record<string, unknown>> = [];
   const client: ModelClient = { complete: async (_t, req) => (asked.push(req.model), { text: "", inputTokens: 1000, outputTokens: 500, costUsd: 0, model: req.model?.model ?? "tier-model" }) };

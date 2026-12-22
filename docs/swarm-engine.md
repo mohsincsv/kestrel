@@ -46,7 +46,8 @@ Read this page, then `shared/swarm.ts` (every data shape), then the module you c
 | `program-check.ts` | The dry run behind `kestrel check`: what a program's own verifier says about the unchanged seed and an empty candidate. |
 | `http.ts` | The router the bridge mounts at `/api/swarm`. |
 | `engine-main.ts` | The engine as a process of its own, for runs started from the [command line](command-line.md) while the workbench is closed. |
-| `bridge-client.ts` | Connects the cascade to the bridge's model tiers, so any connected provider works. |
+| `bridge-client.ts` | Connects the cascade to the bridge's model tiers, so any connected provider works, and to Claude Code. |
+| `claude-code-client.ts` | One completion on the owner's Claude subscription, as one process of the official Claude Code app. |
 
 ## Invariants
 
@@ -81,7 +82,7 @@ KESTREL_HOME/
       runs/<runId>.jsonl    its events, one per line
   swarm/
     ledger.jsonl        every settled model call
-    cascade.json        routing rules, caps, price table, extra explore models
+    cascade.json        model source, routing rules, caps, price table, extra explore models
     settings.json       the owner's safety switches
     engine.lock         the process that owns this home
 ```
@@ -123,6 +124,22 @@ Workers that all read the same prompt tend to make the same change. So each traj
 - A brief is only advice. The verifier judges every candidate the same way, whatever its worker was asked.
 
 The brief is on the trajectory's record, so a finished run shows which strategies earned its promotions.
+
+## Where the models come from
+
+`source` in the cascade config says what the three tiers run on. Models and budget calls it "Runs use".
+
+- `connected` (the default) uses the tiers in Settings: any provider with a key or a sign-in, or a local server.
+- `claude-code` uses the owner's Claude subscription, with Haiku on economy, Sonnet on balanced and Opus on frontier. Kestrel starts the official Claude Code app signed in as the owner, and never holds or sees the login.
+
+A call on the subscription is one `claude` process with no tools, no settings, no MCP servers, no saved session and an empty folder to stand in. The prompt goes in on stdin. Anthropic and Claude variables in Kestrel's own environment are taken out first, so a key that happens to be set cannot be billed by accident.
+
+- **Limits.** Runs count toward the plan's limits, which are meant for one person's ordinary use, so keep waves small. When the plan's limit is reached, or Claude Code is signed out, the run ends in that wave as `model-unavailable`, says why, and is charged nothing for the refused call. Every other worker would have met the same answer.
+- **Spend.** The plan is not billed per call, so the ledger records what each call would have cost at API prices. The caps work on that figure. A reservation counts input at twice its list price, because Claude Code writes its prompts to a cache that costs that much.
+- **Length.** Claude Code asks for more when an answer passes the output limit, up to three times, and returns only the last piece. Kestrel ends the process at the first limit and keeps what was written, as it does for every other provider.
+- **Agent workers** need a pi session, so a program with `"worker": "agent"` is refused on this source.
+
+`maxOutputTokens` caps one answer, thinking included, at 16,384 tokens unless the config says otherwise. A model with a lower ceiling keeps its own.
 
 ## Writing a program
 
