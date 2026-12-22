@@ -52,8 +52,14 @@ export const STOP_REASON: Record<RunStopReason, string> = {
   error: "it hit an error",
 };
 
-/** A group of workers that ended the same way. The note is quoted, because a candidate may have written part of it. */
-export const endingText = (e: Ending): string => `${e.count} ${ENDING[e.reason]}${e.rung === null ? "" : ` at rung ${e.rung}`}${e.note ? `, the latest with ${JSON.stringify(e.note.length > 160 ? `${e.note.slice(0, 159)}…` : e.note)}` : ""}`;
+/** One quoted line of at most 160 characters. A candidate may have written part of it, so nothing in it can move a terminal's cursor. */
+function quoted(note: string): string {
+  const line = note.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  return `"${line.length > 160 ? `${line.slice(0, 159)}…` : line}"`;
+}
+
+/** A group of workers that ended the same way. */
+export const endingText = (e: Ending): string => `${e.count} ${ENDING[e.reason]}${e.rung === null ? "" : ` at rung ${e.rung}`}${e.note ? `, the latest with ${quoted(e.note)}` : ""}`;
 
 export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
   switch (e.type) {

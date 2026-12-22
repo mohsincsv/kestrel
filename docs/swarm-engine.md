@@ -103,6 +103,8 @@ Every trajectory in a run record has a `cost`, and waves and runs add them up:
 
 `coverage` sits beside the best score, because a run can stop improving while it is still finding new ground, or the other way round. It counts the distinct candidates the verifier has run (`tried`), those that passed every rung (`verified`) and, for a program with niches, how much of the grid is filled. Each wave also records `spendUsd` so far, so both curves can be drawn against time or against money.
 
+`GET /runs/:id/report` puts this together for whoever has to act on it. Each promotion comes with the two medians behind it, what the worker was asked to do, the version it worked from, whether it was merged onto the head or replaced it, and how the new head differs from the old one. The version is a head, by its epoch, or a design an island had kept to itself. `endings` groups everyone else by why and at which rung they stopped, with the verifier's latest words. Those words can quote a hidden case or what a candidate printed, so they are for the owner and never reach a worker.
+
 ## Briefs
 
 Workers that all read the same prompt tend to make the same change. So each trajectory gets a brief, and the engine hands briefs out to keep a wave apart.

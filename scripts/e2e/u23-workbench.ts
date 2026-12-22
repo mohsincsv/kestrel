@@ -8,7 +8,8 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CascadeView, ProgramDetail, RunSummary } from "../../shared/swarm.js";
+import type { CascadeView, ProgramDetail, RunReport, RunSummary } from "../../shared/swarm.js";
+import { fmtDuration, fmtScore, fmtUsd } from "../../shared/swarm-format.js";
 import type { ChatSession, Workspace } from "../../shared/types.js";
 import { check, finish, http, loadPlaywright, makeWorkspace, startStack } from "./harness.js";
 
@@ -107,6 +108,20 @@ try {
   const stoppedPill = page.getByText("All waves ran", { exact: true });
   check("the run ends with its stop reason", await visible(stoppedPill, 120_000));
   check("Stop run is gone once the run has stopped", (await page.getByRole("button", { name: "Stop run" }).count()) === 0);
+  const { report } = (await http<{ report: RunReport }>("GET", url(`/api/swarm/runs/${runId}/report`))).body;
+  const steps = page.locator("[data-lineage] > li");
+  await until(async () => steps.count(), (n) => n === report.promotions.length + 1, 10_000);
+  const lineage = await textOf(page.locator("[data-lineage]"));
+  check("the run page tells how the head got here: every promotion with both readings, who made it and what changed", (await steps.count()) === report.promotions.length + 1 && report.promotions.every((p) => lineage.includes(`v${p.epoch}`) && lineage.includes(fmtScore(p.score)) && lineage.includes(fmtScore(p.over)) && p.changes.every((c) => lineage.includes(`${c.change} ${c.path}`))) && /asked to .+, working from v1/.test(lineage), lineage);
+  check("and how the other workers ended", (await page.locator("[data-endings] > li").count()) === report.endings.length && report.endings.length >= 1, report.endings);
+  const cost = report.run.cost!;
+  const shares = await textOf(page.locator("[data-run-costs]"));
+  check("time and money add up to the run's own record", [cost.workMs, cost.verifyMs, cost.promoteMs, cost.queueMs + cost.verifyWaitMs].every((ms) => shares.includes(fmtDuration(ms))) && shares.includes(fmtUsd(cost.wastedUsd)) && (await page.locator("[data-share]").count()) === 7, { shares, cost });
+  const bars = await page.locator('[data-run-costs] [role="img"]').evaluateAll((els: Pw[]) => els.map((el) => [...el.children].reduce((w: number, part: Pw) => w + part.getBoundingClientRect().width, 0) / el.getBoundingClientRect().width));
+  check("and each bar is drawn in full", bars.length === 2 && bars.every((share: number) => share > 0.9 && share <= 1), bars);
+  check("the best score is drawn against what was tried, one point a wave", (await page.locator("[data-coverage-chart] [data-point]").count()) === report.run.wavesRun + 1 && (await textOf(page.locator("[data-coverage-chart]"))).includes(`${report.run.coverage!.tried} tried`));
+  await page.locator("[data-coverage-chart]").scrollIntoViewIfNeeded();
+  await shot("u23-run-evidence.png");
   await page.locator('[data-swarm-node^="traj:"]').first().click();
   check("clicking a trajectory shows its rung results", await visible(page.locator("[data-trajectory-panel]")));
   const brief = page.locator("[data-trajectory-panel] [data-brief]");
@@ -241,6 +256,7 @@ try {
     ["program", async () => (await open("Programs"), page.locator('[data-program-card="faster-dedupe"] button').first().click())],
     ["runs", async () => open("Swarm runs")],
     ["run", async () => (await open("Swarm runs"), page.locator(`[data-swarm-run-row="${runId}"]`).click(), visible(page.locator('[data-swarm-node="head"]'), 30_000).then(() => sleep(1200)))],
+    ["run-evidence", async () => page.locator("[data-coverage-chart]").scrollIntoViewIfNeeded()],
     ["gates", async () => open("Gates")],
     ["notebooks", async () => open("Notebooks")],
     ["feed", async () => open("Feed")],

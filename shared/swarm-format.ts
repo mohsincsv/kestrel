@@ -13,6 +13,7 @@ export const fmtScoreUnit = (n: number, unit: string | null | undefined) => (uni
 
 export function fmtUsd(n: number): string {
   if (n === 0) return "$0";
+  if (n > 0 && n < 0.00005) return "<$0.0001";
   return `$${n.toFixed(n < 0.01 ? 4 : n < 1 ? 3 : 2)}`;
 }
 

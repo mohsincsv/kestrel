@@ -13,6 +13,7 @@ import { Icon } from "../ui/icon.js";
 import { Meter } from "../ui/meter.js";
 import { Loading, Notice, Page, PageHeading, Panel, Stat, StatStrip } from "../ui/page.js";
 import { describe, type EventTone, STRATEGY, workerLabel } from "../../../shared/swarm-words.js";
+import { RunEvidence } from "./run-evidence.js";
 import { useRunLive } from "./use-run-live.js";
 
 const RunGraphStage = lazy(() => import("../swarm/run-graph-stage.js"));
@@ -140,7 +141,7 @@ export function SwarmRunPage({ runId }: { runId: string }) {
   const { run, events, error } = useRunLive(runId);
   const detail = useSwarm((s) => (run ? s.details[run.programId] : undefined));
   const name = useSwarm((s) => s.programs?.find((p) => p.id === run?.programId)?.name ?? detail?.name);
-  const unit = useSwarm((s) => s.programs?.find((p) => p.id === run?.programId)?.unit);
+  const program = useSwarm((s) => s.programs?.find((p) => p.id === run?.programId));
   const capUsd = useSwarm((s) => s.cascade?.spend.runs.find((r) => r.runId === runId)?.capUsd ?? s.cascade?.config.perRunCapUsd ?? 0);
   const openView = useApp((s) => s.openView);
   const [stopping, setStopping] = useState(false);
@@ -199,7 +200,7 @@ export function SwarmRunPage({ runId }: { runId: string }) {
       <StatStrip>
         <Stat label="Progress" value={`${wave} of ${run.wavesPlanned}`} unit="waves" caption={running ? `${run.settings.waveSize} workers a wave, ${run.settings.concurrency} at a time` : `${run.wavesRun} ran`} />
         <Stat label="Frontier epoch" value={epochLabel(run.epoch)} caption={`started at ${epochLabel(run.startEpoch)}, ${run.promotions} ${run.promotions === 1 ? "promotion" : "promotions"}`} tone={run.promotions > 0 ? "ok" : undefined} />
-        <Stat label="Best score" value={fmtScore(run.bestScore)} unit={unit ?? undefined} caption={`at the start of this run ${fmtScore(run.startScore)}`} />
+        <Stat label="Best score" value={fmtScore(run.bestScore)} unit={program?.unit ?? undefined} caption={`at the start of this run ${fmtScore(run.startScore)}`} />
         <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3">
           <span className="k-label">Spend against cap</span>
           <span className="k-num text-[20px] font-semibold leading-none">{fmtUsd(run.spendUsd)}</span>
@@ -218,6 +219,7 @@ export function SwarmRunPage({ runId }: { runId: string }) {
         </section>
       </div>
       {trajectory && <TrajectoryPanel trajectory={trajectory} onClose={() => setSelected(null)} />}
+      {program && <RunEvidence run={run} direction={program.direction} unit={program.unit} />}
     </Page>
   );
 }
