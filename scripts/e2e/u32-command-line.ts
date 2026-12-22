@@ -1,101 +1,14 @@
 // U32: the `kestrel` command with the workbench closed. A run starts the engine by itself, outlives the command that started it, and
 // reports what it proved; the same folder carries on from its frontier; the engine leaves when idle and makes way for the workbench.
-import { type ChildProcess, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import type { Overview } from "../../server/cli/operations.js";
 import { instanceId, kestrelKind, listProcesses } from "../../server/guardian.js";
 import type { RunReport } from "../../shared/swarm.js";
-import type { Overview } from "../../server/cli/operations.js";
 import { check, finish, PORTS } from "./harness.js";
+import { alive, ENV, health, home, kept, kestrel, launch, mine, modelsFile, ROOT, tmp, until, work } from "./headless.js";
 import { writeNumbersProgram } from "./swarm-fixture.js";
-
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const KESTREL = join(ROOT, "bin", "kestrel.mjs");
-const tmp = mkdtempSync(join(tmpdir(), "kestrel-u32-"));
-const home = join(tmp, "home");
-const work = join(tmp, "work");
-mkdirSync(home);
-mkdirSync(work);
-
-const model = { id: "fake-model", name: "Fake model", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 128000, maxTokens: 4096 };
-const modelsFile = (explore: { provider: string; model: string }) => {
-  const fake = { provider: "fake", model: model.id };
-  return JSON.stringify({ tiers: { economy: explore, balanced: fake, frontier: fake }, providers: { fake: { baseUrl: `http://127.0.0.1:${PORTS.fake}/v1`, api: "openai-completions", apiKey: "none", models: [model] } } });
-};
-writeFileSync(join(home, "models.json"), modelsFile({ provider: "fake", model: model.id }));
-
-const ENV = {
-  KESTREL_HOME: home,
-  KESTREL_MODELS_FILE: join(home, "models.json"),
-  KESTREL_PORT: String(PORTS.api),
-  KESTREL_BRIDGE_PORT: String(PORTS.bridge),
-  KESTREL_LOCAL_MODEL_PORT: "1",
-  FAKE_LLM_PORT: String(PORTS.fake),
-};
-const mine = () => listProcesses().filter((row) => kestrelKind(row.command, instanceId(home)) || (row.command.includes("server/supervisor.ts") && spawnedHere(row.pid)));
-const supervisors = new Set<number>();
-const spawnedHere = (pid: number) => supervisors.has(pid);
-const kept: ChildProcess[] = [];
-process.on("exit", () => {
-  for (const child of kept) child.kill("SIGKILL");
-  for (const row of mine()) {
-    try {
-      process.kill(row.pid, "SIGKILL");
-    } catch {
-      // already gone
-    }
-  }
-  rmSync(tmp, { recursive: true, force: true });
-});
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until(cond: () => boolean | Promise<boolean>, timeoutMs = 20_000): Promise<boolean> {
-  for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(50)) if (await cond()) return true;
-  return cond();
-}
-
-interface Ran {
-  code: number | null;
-  out: string;
-  err: string;
-}
-function launch(args: string[], env: Record<string, string> = {}): { child: ChildProcess; done: Promise<Ran>; err: () => string } {
-  const child = spawn(process.execPath, [KESTREL, ...args], { cwd: work, env: { ...process.env, ...ENV, ...env } });
-  let out = "";
-  let err = "";
-  child.stdout!.on("data", (d: Buffer) => (out += d));
-  child.stderr!.on("data", (d: Buffer) => (err += d));
-  return { child, err: () => err, done: new Promise((r) => child.once("close", (code) => r({ code, out, err }))) };
-}
-const kestrel = (args: string[], env?: Record<string, string>) => launch(args, env).done;
-
-interface Health {
-  role: string;
-  supervisor?: number;
-}
-async function health(port = PORTS.bridge): Promise<Health | null> {
-  try {
-    const body = (await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()) as Health;
-    if (body.supervisor) supervisors.add(body.supervisor);
-    return body;
-  } catch {
-    return null;
-  }
-}
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-kept.push(spawn(process.execPath, ["--import", "tsx", join(ROOT, "scripts/e2e/fake-llm.ts")], { cwd: ROOT, env: { ...process.env, ...ENV }, stdio: "ignore" }));
-await until(async () => (await fetch(`http://127.0.0.1:${PORTS.fake}/v1/models`).catch(() => null)) !== null);
-if (await health()) throw new Error(`port ${PORTS.bridge} is already in use; stop whatever holds it first`);
 
 writeNumbersProgram(join(work, "numbers"), { run: { waves: 2, waveSize: 2, concurrency: 2 } });
 const seedFile = () => readFileSync(join(work, "numbers/seed/a.txt"), "utf8");

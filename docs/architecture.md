@@ -34,7 +34,7 @@ cross-site write, so a web page the owner visits cannot drive agents that run co
 |---|---|
 | `server/swarm/` | The swarm engine: programs, frontier archive and islands, tabu memory, scheduler with leases, sandbox and jail, verifier gate, promotion queue, model cascade and spend ledger. |
 | `server/bridge/` | Agent sessions (`pool.ts`, `pi-manager.ts`, the session kinds in `kinds.ts`), crew runs (`crew-runs.ts`), triggers, providers and model tiers (`providers.ts`, `models.ts`), kernels (`kernel-manager.ts`), the swarm monitor, and `extensions/`: the tools agents call, including `swarm` for the lead and `candidate` for an agent trajectory. |
-| `bin/`, `server/cli/` | The [`kestrel` command](command-line.md). |
+| `bin/`, `server/cli/` | The [`kestrel` command](command-line.md). `operations.ts` is what it can do, `main.ts` offers that to a terminal and `mcp.ts` to a coding agent. |
 | `server/api/` | REST routes and SQLite for channels, conversations, issues, deliveries, documents and triggers. Workspaces are in `server/workspaces.ts`. |
 | `server/kernel/` | The Python kernel each agent session can start. |
 | `server/claude-bridge.ts` | Chats that run on the official Claude Code CLI under the owner's own login. |
@@ -113,4 +113,5 @@ failing to boot.
 | u30 | A wave spread over several models, each reserved and charged at its own price |
 | u31 | `kestrel check`: the dry run of a program, and what it says about a verifier that is unsound |
 | u32 | The rest of the `kestrel` command: the engine on its own, a run that outlives its command, reports, and taking turns with the workbench |
+| u33 | `kestrel mcp`: a coding agent takes the starter program from a new folder to a saved result, through a real MCP client |
 | u23 | The six workbench surfaces |
