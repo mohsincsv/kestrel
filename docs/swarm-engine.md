@@ -276,7 +276,7 @@ Mounted by the bridge at `/api/swarm` and proxied by `kestrel-api`. With the wor
 
 ## Steering from chat
 
-The lead agent has a `swarm` tool (`server/bridge/extensions/swarm.ts`) to list programs, read a frontier, list runs, start a run and stop one. A run it starts carries the chat's workspace, so the owner sees its milestones in #general. `milestones.ts` turns three events into one plain line each (run started, promoted to a new epoch, run stopped with its reason and spend), and the bridge posts them through `POST /api/workspaces/:id/feed-notes` on `kestrel-api`. That route writes the line as the lead and wakes no agent, so a long run does not buy a model call per milestone. A failed post is logged and dropped.
+The lead agent has a `swarm` tool (`server/bridge/extensions/swarm.ts`) to list programs, add a bundled example, read a frontier, list runs with what each one tried and spent, start a run and stop one. A run it starts carries the chat's workspace, so the owner sees its milestones in #general. `milestones.ts` turns three events into one plain line each (run started, promoted to a new epoch, run stopped with its reason and spend), and the bridge posts them through `POST /api/workspaces/:id/feed-notes` on `kestrel-api`. That route writes the line as the lead and wakes no agent, so a long run does not buy a model call per milestone. A failed post is logged and dropped.
 
 ## Comparing shapes
 
