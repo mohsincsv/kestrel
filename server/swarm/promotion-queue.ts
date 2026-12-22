@@ -5,6 +5,7 @@ import type { ProgramStore } from "./program-store.js";
 import type { ProgramSpec } from "../../shared/swarm.js";
 import type { TabuMemory } from "./tabu-memory.js";
 import { RunAbortedError, type VerifierGate } from "./verifier-gate.js";
+import { SpendCapError } from "./model-cascade.js";
 import { type Synthesizer, SynthesisSkippedError } from "./workers.js";
 
 export interface Winner {
@@ -257,7 +258,8 @@ export class PromotionQueue {
       return { outcomes };
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
-      if (err instanceof SynthesisSkippedError) {
+      // The dearest call of a wave can be over the cap while the workers' own calls are well under it, and the run can do without it.
+      if (err instanceof SynthesisSkippedError || err instanceof SpendCapError) {
         emit({ type: "synthesis", trajectoryIds: ids, outcome: "skipped", detail: error.message });
         return { outcomes };
       }

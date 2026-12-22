@@ -1221,6 +1221,25 @@ await guard("synthesis size cap", async () => {
   check("a skipped synthesis never calls the model, never spends and does not fail the run", modelCalls === 0 && ledger.runUsd("run-syn") === 0 && synthesisError === undefined && !outcomes.has("run-syn-w1-syn"));
 });
 
+await guard("synthesis over the cap", async () => {
+  const purposes: string[] = [];
+  const modelClient: ModelClient = {
+    async complete(_tier, req) {
+      const at = /-w(\d+)-t(\d+)/.exec(req.prompt);
+      purposes.push(req.prompt.includes("#kestrel-swarm synthesis") ? "synthesis" : "explore");
+      return { text: patchOf("c.txt", String(Number(at?.[1]) * 10 + Number(at?.[2]))), inputTokens: 10, outputTokens: 10, costUsd: 0.0001, model: "mock" };
+    },
+  };
+  const svc = new SwarmService({ home: join(tmp, "dear-synthesis-home"), modelClient, worker: (c) => new PatchWorker(c), synthesizer: (c) => new PatchSynthesizer(c), rng: () => 0 });
+  const cheap = { inputPerMTok: 0.1, outputPerMTok: 0.1 };
+  svc.setCascade({ ...DEFAULT_CASCADE, perRunCapUsd: 0.1, prices: { economy: cheap, balanced: cheap, frontier: { inputPerMTok: 10, outputPerMTok: 100 } } });
+  const program = svc.createProgram(fixture().src);
+  const done = await svc.whenStopped(svc.startRun(program.id, { waves: 3, waveSize: 2, concurrency: 1 }).id);
+  const skipped = svc.events(done.id).filter((e) => e.type === "synthesis" && e.outcome === "skipped" && /cap/.test(e.detail ?? ""));
+  check("a synthesis the cap has no room for is skipped, and the workers go on to the last wave", done.stopReason === "waves-done" && done.wavesRun === 3 && skipped.length >= 1 && !purposes.includes("synthesis"), { done, skipped, purposes });
+  await svc.shutdown();
+});
+
 await guard("run summaries are indexed", async () => {
   const fx = fixture();
   const clock = new ManualClock();
