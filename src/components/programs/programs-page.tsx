@@ -24,7 +24,7 @@ export function ProgramsPage() {
     await Promise.all([refreshPrograms(), refreshRuns()]);
   }, 3000);
 
-  const example = examples[0];
+  const example = examples.find((e) => e.id === "faster-dedupe");
   async function startExample() {
     if (!example || busy) return;
     setBusy(true);
@@ -85,7 +85,7 @@ export function ProgramsPage() {
             }
           >
             {example
-              ? `The bundled example, ${example.name}, makes a small JavaScript function faster without changing what it returns. It takes a minute to set up and shows every part of the workbench.`
+              ? `The bundled example, ${example.name}, makes a small JavaScript function faster without changing what it returns. It takes a minute to set up and shows every part of the workbench. New program lists the others.`
               : "Point Kestrel at a folder with program.json, a seed/ folder to start from and a verifier/ folder the workers never see."}
           </EmptyState>
         </section>
