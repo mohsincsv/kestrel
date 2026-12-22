@@ -44,6 +44,7 @@ cross-site write, so a web page the owner visits cannot drive agents that run co
 | `src/styles/` | Design tokens and the `k-` utilities every surface is built from. |
 | `agents/` | The crew's personas: the lead and five specialists. |
 | `examples/` | `programs/` holds the programs a new user can run in one click, and `template/` is the starter that `kestrel init` copies. |
+| `skills/kestrel/` | The [skill](../skills/kestrel/SKILL.md) that tells a coding agent when to use Kestrel, how to write a verifier and how to report a result. |
 | `scripts/e2e/` | End-to-end suites, the scripted fake model and the shared harness. |
 
 ## A run, end to end
@@ -114,4 +115,5 @@ failing to boot.
 | u31 | `kestrel check`: the dry run of a program, and what it says about a verifier that is unsound |
 | u32 | The rest of the `kestrel` command: the engine on its own, a run that outlives its command, reports, and taking turns with the workbench |
 | u33 | `kestrel mcp`: a coding agent takes the starter program from a new folder to a saved result, through a real MCP client |
+| u34 | The skill and the site's `llms.txt`: every command, flag, tool, file and link they name exists |
 | u23 | The six workbench surfaces |
