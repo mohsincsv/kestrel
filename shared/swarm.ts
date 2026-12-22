@@ -336,6 +336,8 @@ export interface LedgerLine {
 export interface CascadeView {
   config: CascadeConfig;
   tiers: Record<ModelTier, { provider: string; model: string }> | null;
+  /** The models exploring needs that no connected provider offers. A run is refused until this is empty. */
+  missing: string[];
   spend: SpendSummary;
   jail: JailKind;
   settings: SwarmSettings;

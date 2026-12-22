@@ -23,6 +23,8 @@ export interface Overview {
   jail: CascadeView["jail"];
   /** The model each job runs on. */
   models: { explore: string[]; audit: string; synthesis: string } | null;
+  /** The explore models no connected provider offers. A run is refused until this is empty. */
+  missing: string[];
   spend: { todayUsd: number; dailyCapUsd: number; perRunCapUsd: number };
   programs: Array<Pick<ProgramSummary, "id" | "name" | "activeRunId"> & { score: number | null; epoch: number | null }>;
   runs: RunSummary[];
@@ -82,13 +84,14 @@ export function saveArtifact(report: RunReport, folder: string): string {
 
 export async function overview(engine: EngineClient): Promise<Overview> {
   const [view, { programs }, { runs }] = await Promise.all([engine.call<CascadeView>("GET", "/cascade"), engine.call<{ programs: ProgramSummary[] }>("GET", "/programs"), engine.call<{ runs: RunSummary[] }>("GET", "/runs")]);
-  const { config, tiers, spend, jail } = view;
+  const { config, tiers, missing, spend, jail } = view;
   const on = (tier: keyof NonNullable<typeof tiers>) => `${tiers![tier].provider}/${tiers![tier].model}`;
   return {
     engine: engine.host === "bridge" ? "workbench" : "alone",
     home: KESTREL_HOME,
     jail,
     models: tiers ? { explore: [on(config.rules.explore), ...config.explorers.map((m) => `${m.provider}/${m.model}`)], audit: on(config.rules.audit), synthesis: on(config.rules.synthesis) } : null,
+    missing,
     spend: { todayUsd: spend.dayUsd, dailyCapUsd: config.dailyCapUsd, perRunCapUsd: config.perRunCapUsd },
     programs: programs.map((p) => ({ id: p.id, name: p.name, activeRunId: p.activeRunId, score: p.head?.score ?? null, epoch: p.head?.epoch ?? null })),
     runs: runs.slice(0, 10),

@@ -52,6 +52,7 @@ export function overviewText(v: Overview): string {
     `engine    ${v.engine === "workbench" ? "inside the open workbench" : "on its own, for the command line"}, home ${v.home}`,
     `jail      ${v.jail === "none" ? "none on this machine, so runs are refused" : v.jail}`,
     ...(v.models ? [`models    explore on ${v.models.explore.join(" and ")}; audit on ${v.models.audit}; combine winners on ${v.models.synthesis}`] : []),
+    ...(v.missing.length ? [`          not connected: ${v.missing.join(" and ")}, so runs are refused. Connect a provider in the workbench under Settings, Providers.`] : []),
     `spend     ${fmtUsd(v.spend.todayUsd)} today of ${fmtUsd(v.spend.dailyCapUsd)}, at most ${fmtUsd(v.spend.perRunCapUsd)} a run`,
     `programs  ${v.programs.length ? "" : "none yet"}`.trimEnd(),
     ...v.programs.map((p) => `  ${p.id}  ${p.score === null ? "not run yet" : `${epochLabel(p.epoch!)} at ${fmtScore(p.score)}`}${p.activeRunId ? `, ${p.activeRunId} is going` : ""}`),
