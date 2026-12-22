@@ -45,6 +45,7 @@ cross-site write, so a web page the owner visits cannot drive agents that run co
 | `agents/` | The crew's personas: the lead and five specialists. |
 | `examples/` | `programs/` holds the programs a new user can run in one click, and `template/` is the starter that `kestrel init` copies. |
 | `skills/kestrel/` | The [skill](../skills/kestrel/SKILL.md) that tells a coding agent when to use Kestrel, how to write a verifier and how to report a result. |
+| `scripts/bench/` | `compare.ts` runs a program under several shapes of swarm for the same money. See [Comparing shapes](swarm-engine.md#comparing-shapes). |
 | `scripts/e2e/` | End-to-end suites, the scripted fake model and the shared harness. |
 
 ## A run, end to end
@@ -116,4 +117,5 @@ failing to boot.
 | u32 | The rest of the `kestrel` command: the engine on its own, a run that outlives its command, reports, and taking turns with the workbench |
 | u33 | `kestrel mcp`: a coding agent takes the starter program from a new folder to a saved result, through a real MCP client |
 | u34 | The skill and the site's `llms.txt`: every command, flag, tool, file and link they name exists |
+| u35 | The comparison script: what it may conclude from its repeats, and that it keeps to the money and to its own folder |
 | u23 | The six workbench surfaces |
