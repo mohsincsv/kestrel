@@ -69,15 +69,26 @@ kestrel result <run> [--out folder] [--json]
 ```
 
 ```
-run-4e7c48d6 on Numbers: every planned wave ran
-  score   10 to 20, 100% better
-  proof   v4 read 18 beside the old head's 10, 80% better (worker 1.2)
-          v6 read 20 beside the old head's 18, 11.1% better (worker 2.2)
+run-d3616536 on Numbers: every planned wave ran
+  score   0 to 4
+  proof   v2 read 2 beside the old head's 0 (worker 1.2)
+          v4 read 4 beside the old head's 2, 100% better (worker 2.2)
+  others  2 conflicted with the head
   files   changed a.txt (against the seed)
   spent   $0.0004 in 1 s, 2 of 2 waves, 4 candidates tried, 4 passed every rung
+  next    kestrel result run-d3616536 --out <new folder> writes the best version
 ```
 
-Each line of proof is two medians of three readings, taken in turns on the new version and the one it replaced. `--out` writes the best version to a new or empty folder, and you copy what you want from there.
+Each line of proof is two medians of three readings, taken in turns on the new version and the one it replaced. `others` is how the rest of the workers ended, grouped, with the verifier's own words when they failed a rung:
+
+```
+run-071c8c5e on Full: every planned wave ran
+  score   nothing beat v1 at 900
+  others  4 failed at rung 1, the latest with "over budget"
+  spent   $0.0000 in 0 s, 2 of 2 waves, 4 candidates tried, 0 passed every rung
+```
+
+`--out` writes the best version to a new or empty folder, and you copy what you want from there.
 
 ## See what is set up
 

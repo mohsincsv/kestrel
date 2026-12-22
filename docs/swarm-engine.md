@@ -240,7 +240,7 @@ Mounted by the bridge at `/api/swarm` and proxied by `kestrel-api`. With the wor
 | `GET /programs/:id/artifacts/:artifactId` | An artifact's files and text. |
 | `POST /programs/:id/runs {settings?, workspaceId?}` | Start a run. One run per program at a time. With a `workspaceId`, the run's start, each promotion and its stop are posted to that workspace's #general. |
 | `GET /runs`, `GET /runs/:id` | Run summaries and a run's waves, queue and tabu. |
-| `GET /runs/:id/report` | What a run proved: each promotion with its two readings, the head it ended on, and how that differs from the seed. Read from the run's own events, so later runs do not change it. |
+| `GET /runs/:id/report` | What a run proved: each promotion with its two readings, how the other workers ended, the head it ended on, and how that differs from the seed. Read from the run's own record, so later runs do not change it. |
 | `POST /runs/:id/stop` | Stop a run. |
 | `GET /runs/:id/events` | Server-sent events with replay. `Last-Event-ID` or `?after=` resumes. Ends when the run stops. |
 | `GET /cascade`, `PUT /cascade {config}` | Routing rules, tier to model mapping, spend against the caps, the jail in use and the settings. |

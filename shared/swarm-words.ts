@@ -1,4 +1,4 @@
-import type { PromotionRejection, PruneReason, RunStopReason, Strategy, SubmissionRejection, SwarmEvent } from "./swarm.js";
+import type { Ending, RunStopReason, Strategy, SubmissionRejection, SwarmEvent } from "./swarm.js";
 import { epochLabel, fmtScore, fmtUsd } from "./swarm-format.js";
 
 export type EventTone = "info" | "run" | "ok" | "warn" | "bad" | "frontier" | "quiet";
@@ -8,16 +8,24 @@ export function workerLabel(trajectoryId: string): string {
   return m ? `${m[1]}.${Number(m[2]) + 1}` : trajectoryId;
 }
 
-const PRUNE: Record<PruneReason, string> = {
-  "rung-failed": "it failed the rung",
-  "asha-halved": "it ranked below the cut",
-  "verifier-tamper": "it changed the verifier's files",
-  tabu: "it repeats a change that already failed",
-  duplicate: "it repeats a change in this wave",
-  "no-change": "it changed nothing",
-  "invalid-candidate": "the files were not valid",
-  "verifier-error": "the verifier could not judge it",
-  stopped: "the run was stopped",
+/** Why a worker's change went no further, after "it" or a number of workers. */
+const ENDING: Record<Ending["reason"], string> = {
+  "rung-failed": "failed",
+  "asha-halved": "ranked below the cut",
+  "verifier-tamper": "changed the verifier's files",
+  tabu: "repeated a change that had already failed",
+  duplicate: "repeated a change made in the same wave",
+  "no-change": "changed nothing",
+  "invalid-candidate": "left files that were not valid",
+  "verifier-error": "could not be judged",
+  "merge-conflict": "conflicted with the head",
+  "post-merge-failed": "failed after merging onto the head",
+  regression: "did not beat the head when measured again",
+  "no-improvement": "did not gain enough over the head",
+  "stale-epoch": "lost to a head that moved on first",
+  stopped: "had not finished when the run stopped",
+  "no-answer": "gave no change to judge",
+  "max-attempts": "ran out of time on every try",
 };
 const SUBMISSION: Record<SubmissionRejection, string> = {
   "stale-token": "its lease had been replaced",
@@ -26,14 +34,6 @@ const SUBMISSION: Record<SubmissionRejection, string> = {
   "unknown-trajectory": "Kestrel does not know that worker",
   "invalid-candidate": "the files were not valid",
   "verifier-tamper": "it touched the verifier's files",
-};
-const PROMOTION: Record<PromotionRejection, string> = {
-  "merge-conflict": "it conflicts with the head",
-  "post-merge-failed": "it failed after merging onto the head",
-  regression: "it did not beat the head when measured again",
-  "no-improvement": "the gain was inside the noise",
-  "stale-epoch": "the head moved on first",
-  stopped: "the run was stopped",
 };
 /** What a worker's strategy asks of it, after "to". */
 export const STRATEGY: Record<Strategy, string> = {
@@ -51,6 +51,9 @@ export const STOP_REASON: Record<RunStopReason, string> = {
   interrupted: "Kestrel restarted before it finished",
   error: "it hit an error",
 };
+
+/** A group of workers that ended the same way. The note is quoted, because a candidate may have written part of it. */
+export const endingText = (e: Ending): string => `${e.count} ${ENDING[e.reason]}${e.rung === null ? "" : ` at rung ${e.rung}`}${e.note ? `, the latest with ${JSON.stringify(e.note.length > 160 ? `${e.note.slice(0, 159)}…` : e.note)}` : ""}`;
 
 export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
   switch (e.type) {
@@ -75,7 +78,7 @@ export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
     case "rung-failed":
       return { text: `Worker ${workerLabel(e.trajectoryId)} failed rung ${e.rung}${e.note ? `: ${e.note}` : ""}.`, tone: "bad" };
     case "rung-pruned":
-      return { text: `Worker ${workerLabel(e.trajectoryId)} was dropped${e.rung === null ? "" : ` at rung ${e.rung}`}: ${PRUNE[e.reason]}.`, tone: "quiet" };
+      return { text: `Worker ${workerLabel(e.trajectoryId)} was dropped${e.rung === null ? "" : ` at rung ${e.rung}`}: it ${ENDING[e.reason]}.`, tone: "quiet" };
     case "aspiration":
       return { text: `Worker ${workerLabel(e.trajectoryId)} repeats a change that failed before, but its score ${fmtScore(e.score)} beats the best seen, so it goes on.`, tone: "warn" };
     case "queued":
@@ -87,7 +90,7 @@ export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
     case "elite-kept":
       return { text: `Worker ${workerLabel(e.trajectoryId)}'s design earned a place on island ${e.island + 1} with score ${fmtScore(e.score)}.`, tone: "ok" };
     case "promotion-rejected":
-      return { text: `Worker ${workerLabel(e.trajectoryId)} was not promoted: ${PROMOTION[e.reason]}.`, tone: "bad" };
+      return { text: `Worker ${workerLabel(e.trajectoryId)} was not promoted: it ${ENDING[e.reason]}.`, tone: "bad" };
     case "synthesis":
       return { text: `Combining winners: ${e.outcome === "queued" ? "a combined change went to the queue" : e.outcome === "empty" ? "the model found nothing worth combining" : e.outcome === "skipped" ? "skipped" : "it failed"}${e.detail ? ` (${e.detail})` : ""}.`, tone: e.outcome === "failed" ? "bad" : "info" };
     case "audit":

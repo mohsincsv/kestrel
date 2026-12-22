@@ -50,6 +50,15 @@ const changed = JSON.parse((await kestrel(["run", "numbers", "--waves", "1", "--
 check("a folder whose verifier changed is a new program, because old scores no longer compare", changed.programId !== one.program.id, changed);
 await kestrel(["wait", changed.runId]);
 
+console.log("== a run that proves nothing");
+writeNumbersProgram(join(work, "full"), { name: "Full", minImprovement: 0.01 });
+writeFileSync(join(work, "full/seed/b.txt"), "900\n");
+const nothing = JSON.parse((await kestrel(["run", "full", "--waves", "2", "--wave-size", "2", "--json"])).out || "{}") as RunReport;
+const why = nothing.endings?.find((e) => e.reason === "rung-failed");
+check("the report says how every worker ended, with the verifier's own words", nothing.promotions.length === 0 && nothing.endings.reduce((n, e) => n + e.count, 0) === 4 && why?.rung === 1 && why.note === "over budget" && nothing.endings[0].count === Math.max(...nothing.endings.map((e) => e.count)), nothing.endings);
+const plain = await kestrel(["result", nothing.run.id]);
+check("and so does the plain one, beside the score nothing beat", /score {3}nothing beat v1 at 900\n {2}others {2}\d /.test(plain.out) && /\d failed at rung 1, the latest with "over budget"\n/.test(plain.out), plain.out);
+
 console.log("== a run outlives its command");
 writeNumbersProgram(join(work, "long"), { name: "Long", run: { waves: 60, waveSize: 1, concurrency: 1 } });
 const killed = launch(["run", "long"]);
@@ -80,7 +89,7 @@ const workbench = supervise();
 await until(async () => (await health())?.role === "bridge" && (await health(PORTS.api)) !== null);
 check("an idle engine makes way for the workbench", (await health())?.role === "bridge" && !alive(enginePid) && /took over from the engine/.test(workbench.out()), workbench.out());
 const inside = JSON.parse((await kestrel(["status", "--json"])).out || "{}") as Overview;
-check("the command then uses the workbench's engine, with the same programs and runs", inside.engine === "workbench" && inside.programs.length === 3 && inside.runs.some((r) => r.id === one.run.id), inside);
+check("the command then uses the workbench's engine, with the same programs and runs", inside.engine === "workbench" && inside.programs.length === 4 && inside.runs.some((r) => r.id === one.run.id), inside);
 workbench.child.kill("SIGTERM");
 await workbench.done;
 

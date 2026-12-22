@@ -413,6 +413,15 @@ export interface PromotionProof {
   at: number;
 }
 
+/** How workers that were not promoted ended. One for each reason and rung. */
+export interface Ending {
+  count: number;
+  reason: PruneReason | PromotionRejection | "no-answer" | "max-attempts";
+  rung: Rung | null;
+  /** What the verifier, or the worker's error, said of the latest one. It can quote hidden cases and what a candidate printed. */
+  note?: string;
+}
+
 /** What a run proved, for whoever has to act on it. */
 export interface RunReport {
   run: RunSummary;
@@ -420,6 +429,8 @@ export interface RunReport {
   /** The head's score at the end of the run against its score at the start, as a share of the start. 0 when nothing was promoted. */
   gain: number;
   promotions: PromotionProof[];
+  /** Everyone else, the commonest ending first. */
+  endings: Ending[];
   /** The head when the run ended. Null for a run recorded before artifacts were kept in its events. */
   artifact: ArtifactRef | null;
   /** How that artifact differs from the program's seed, which is what there is to apply. */
