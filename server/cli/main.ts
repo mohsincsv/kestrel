@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { checkProgram } from "../swarm/program-check.js";
 import { EngineClient } from "./client.js";
-import { followRun, overview, readRun, type RunChoices, saveArtifact, startRun, stopRun } from "./operations.js";
+import { createStarter, followRun, overview, readRun, type RunChoices, saveArtifact, startRun, stopRun } from "./operations.js";
 import { checkText, eventText, overviewText, reportText, startedText } from "./text.js";
 
 class UsageError extends Error {}
@@ -52,6 +52,16 @@ async function follow(engine: EngineClient, runId: string, json: boolean, timeou
 }
 
 const COMMANDS: Record<string, Command> = {
+  init: {
+    usage: "kestrel init <folder>",
+    summary: "Write a small working program to a new folder, to replace piece by piece with your own problem.",
+    async run(args) {
+      const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+      const made = createStarter(one(positionals, "a new folder for the program"));
+      print([`Wrote a starter program to ${made.folder}`, ...made.files.map((f) => `  ${f}`), "Read verifier/lib.mjs, replace the parts with your own problem, then run `kestrel check` on it."].join("\n"));
+      return 0;
+    },
+  },
   check: {
     usage: "kestrel check <folder> [--json]",
     summary: "Try a program folder without calling a model: the seed on every rung, how noisy its score is, and whether an empty candidate gets through.",

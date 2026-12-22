@@ -1,0 +1,5 @@
+[
+  { "input": 100000, "expected": 9592 },
+  { "input": 200000, "expected": 17984 },
+  { "input": 300000, "expected": 25997 }
+]

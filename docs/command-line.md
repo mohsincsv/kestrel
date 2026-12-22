@@ -9,6 +9,25 @@ kestrel             # lists the commands
 
 Results go to stdout and progress goes to stderr, so `--json` output can be piped. The exit code is 0 when the command did its job, 1 when the answer is no or something failed, 2 when the command itself was wrong, and 3 when a run is still going.
 
+## Start a program
+
+```
+kestrel init <folder>
+```
+
+It writes a small program that already works: count primes with less CPU. It passes `check` as it is. Replace it piece by piece with your own problem.
+
+| File | What it is | Make it yours |
+|---|---|---|
+| `program.json` | The objective, which way the score goes, the rungs | Say what the workers should achieve, in plain words. |
+| `seed/` | What the workers improve | Put your code here. |
+| `verifier/lib.mjs` | Runs the candidate in the jail, compares its answers, measures its cost | Change how it calls your code and what counts as right. |
+| `verifier/rung0.mjs` | Smoke test: cheap, nothing hidden | An agent worker hears its result while it works. |
+| `verifier/rung1.mjs` | Correctness | Cover every way an answer could be wrong. |
+| `verifier/rung2.mjs`, `holdout/` | The score that decides, on cases no worker sees | Use cases large enough that the work outweighs starting the process. |
+
+The rules a verifier has to keep are in [Writing a program](swarm-engine.md#writing-a-program).
+
 ## Check a program
 
 ```
