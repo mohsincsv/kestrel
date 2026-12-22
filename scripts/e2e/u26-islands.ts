@@ -122,11 +122,12 @@ console.log("== ranking inside an island");
     const w = winner(id, island, { "c.txt": `${c}\n` }, c);
     return gate.evaluate({ trajectoryId: id, island, parent: meta.seed, artifact: w.candidate, changedPaths: w.changedPaths, fingerprint: w.fingerprint });
   };
-  const running = [go("strong", 0, 90), go("mid", 0, 80), go("trailing", 1, 5)];
-  const strong = await running[0];
-  const trailing = await running[2];
+  // The strong one goes first, because halving lets through whichever arrives first.
+  const strong = await go("strong", 0, 90);
+  const waiting = go("mid", 0, 80);
+  const trailing = await go("trailing", 1, 5);
   await gate.endWave();
-  const mid = await running[1];
+  const mid = await waiting;
   check("a trailing island's best is judged in full, though another island's workers all score higher", strong.kind === "passed" && trailing.kind === "passed" && trailing.score === 5, trailing);
   check("halving still cuts inside an island", mid.kind === "pruned" && mid.reason === "asha-halved", mid);
   check("artifacts exist for all of them", store.files(meta.id, meta.seed.id).size === 3);
