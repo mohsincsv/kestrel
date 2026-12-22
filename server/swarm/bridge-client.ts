@@ -1,9 +1,12 @@
+import { CLAUDE_CODE } from "../../shared/swarm.js";
+import { resolveClaudeBinary } from "../claude-binary.js";
 import { processTag } from "../guardian.js";
 import { listedPrice, type Models, namedModel, offersModel } from "../bridge/models.js";
 import { SwarmService } from "./index.js";
 import { type ModelClient, ModelCallError } from "./model-cascade.js";
 import type { PiManagerPool } from "../bridge/pool.js";
 import { AgentWorker } from "./agent-worker.js";
+import { CACHE_WRITE_RATE, ClaudeCodeClient } from "./claude-code-client.js";
 import { PatchAuditor, PatchSynthesizer, PatchWorker } from "./workers.js";
 
 /** Rejects as soon as `signal` aborts, whether or not the provider call notices. The ledger charges such a call in full. */
@@ -17,16 +20,25 @@ function untilAborted<T>(call: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
-/** The cascade's model client on the bridge's tiers, so any connected provider (sign-in, API key, local server) works. */
-export function bridgeModelClient(models: Models): ModelClient {
+/** The highest list price of a Claude model for a request of `inputTokens`, from the catalogue every provider's prices come from. */
+function claudeRates(models: Models, model: string, inputTokens: number): { input: number; output: number } | null {
+  const known = models.runtime.getModel("anthropic", model);
+  if (!known) return null;
+  const rates = [known.cost, ...(known.cost.tiers ?? []).filter((t) => inputTokens > t.inputTokensAbove)];
+  return { input: Math.max(...rates.map((r) => r.input)), output: Math.max(...rates.map((r) => r.output)) };
+}
+
+/** The cascade's model client: any connected provider (sign-in, API key, local server) through the bridge, and the Claude subscription through Claude Code. */
+export function bridgeModelClient(models: Models, claude: ClaudeCodeClient): ModelClient {
   return {
     async complete(tier, req) {
+      if (req.model?.provider === CLAUDE_CODE) return claude.complete(req.model.model, req);
       const model = req.model ? namedModel(models, req.model) : models.forTier(tier);
       const reply = await untilAborted(
         models.runtime.completeSimple(
           model,
           { ...(req.system ? { systemPrompt: req.system } : {}), messages: [{ role: "user", content: req.prompt, timestamp: Date.now() }] },
-          { signal: req.signal, maxTokens: req.maxTokens },
+          { signal: req.signal, maxTokens: Math.min(req.maxTokens, model.maxTokens || Infinity) },
         ),
         req.signal,
       );
@@ -51,16 +63,24 @@ export async function postFeedNote(workspaceId: string, body: string): Promise<v
 
 /** The swarm service on the bridge's models: patch workers and synthesis through the cascade, agent workers on the session pool, any connected provider. */
 export function createSwarmService(models: Models, home: string, pool: PiManagerPool): SwarmService {
+  const claude = new ClaudeCodeClient({ binary: resolveClaudeBinary, rates: (model, inputTokens) => claudeRates(models, model, inputTokens), processTag: processTag("service", "swarm-claude") });
   return new SwarmService({
     home,
-    modelClient: bridgeModelClient(models),
+    modelClient: bridgeModelClient(models, claude),
     worker: (cascade) => new PatchWorker(cascade),
     agentWorker: (cascade) => new AgentWorker({ cascade, pool, home }),
     synthesizer: (cascade) => new PatchSynthesizer(cascade),
     auditor: (cascade) => new PatchAuditor(cascade),
     processTag: processTag("service", "swarm-verify"),
     tiers: () => models.file().tiers,
-    offers: (ref) => offersModel(models, ref),
-    listed: (on, inputTokens) => listedPrice(typeof on === "string" ? models.forTier(on) : namedModel(models, on), inputTokens),
+    offers: (ref) => (ref.provider === CLAUDE_CODE ? claude.offers(ref.model) : offersModel(models, ref)),
+    refreshClaude: () => claude.refresh(),
+    listed: (on, inputTokens) => {
+      if (typeof on === "string") return listedPrice(models.forTier(on), inputTokens);
+      if (on.provider !== CLAUDE_CODE) return listedPrice(namedModel(models, on), inputTokens);
+      const rate = claudeRates(models, on.model, inputTokens);
+      if (!rate) throw new Error(`no Claude model is called ${on.model}`);
+      return { inputPerMTok: rate.input * CACHE_WRITE_RATE, outputPerMTok: rate.output };
+    },
   });
 }

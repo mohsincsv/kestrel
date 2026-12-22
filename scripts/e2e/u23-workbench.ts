@@ -4,7 +4,7 @@
 // against the caps and editable caps, Notebooks with artifacts, the Feed with the run's milestones, the command palette, and the lead's swarm tool
 // starting and stopping a run that the Swarm runs surface then shows.
 import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,10 @@ if (process.env.U23_SKIP_BUILD !== "1") {
   if (build.status !== 0) throw new Error("vite build failed");
 }
 
+const claude = mkdtempSync(join(tmpdir(), "kestrel-u23-"));
+process.on("exit", () => rmSync(claude, { recursive: true, force: true }));
+Object.assign(process.env, { KESTREL_CLAUDE_BIN: join(ROOT, "scripts/e2e/stub-claude-plain.mjs"), STUB_CLAUDE_SCRIPT: join(claude, "script.json"), STUB_CLAUDE_LOG: join(claude, "log") });
+writeFileSync(join(claude, "script.json"), JSON.stringify({ mode: "answer" }));
 const stack = await startStack({ secondModel: true });
 const url = (path: string) => `${stack.api}${path}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -161,6 +165,17 @@ try {
   const jail = (await cascadeApi()).jail;
   check("the jail kind and the unjailed switch are shown plainly", (await page.locator(`[data-jail="${jail}"]`).count()) === 1 && (await page.getByRole("switch", { name: "Allow runs without a jail" }).getAttribute("aria-checked")) === "false" && /could read the verifier's hidden files/.test(await textOf(page.getByText("Allow runs without a jail").locator(".."))));
   await shot("u23-budget.png");
+  const source = page.getByRole("group", { name: "Runs use" });
+  const explore = page.locator('[data-cascade-row="explore"]');
+  await source.getByRole("button", { name: "Claude subscription" }).click();
+  check("choosing the Claude subscription shows its models before anything is saved", /claude-code · claude-haiku-5-5/.test(await textOf(explore)) && /count toward your plan's limits/.test(await textOf(page.locator("[data-model-source]"))) && (await cascadeApi()).config.source === "connected", await textOf(explore));
+  await page.getByRole("button", { name: "Save cascade" }).click();
+  const chosen = await until(cascadeApi, (c) => c.config.source === "claude-code");
+  check("saving it moves every tier onto Claude", chosen.config.source === "claude-code" && Object.values(chosen.tiers!).every((t) => t.provider === "claude-code") && chosen.missing.length === 0, chosen.tiers);
+  await shot("u23-budget-claude.png");
+  await source.getByRole("button", { name: "Connected models" }).click();
+  await page.getByRole("button", { name: "Save cascade" }).click();
+  check("and back again", (await until(cascadeApi, (c) => c.config.source === "connected")).tiers?.economy.provider !== "claude-code" && /claude/.test(await textOf(explore)) === false);
   await page.getByLabel("Stagnation waves").fill("0");
   await page.getByLabel("Cap per day in USD").fill("1");
   await page.getByLabel("Cap per run in USD").fill("2");

@@ -31,9 +31,10 @@ export function swarmRouter(swarm: SwarmService): Router {
 
   router.get("/programs/:id", handler((req, res) => res.json({ program: swarm.program(String(req.params.id)) })));
 
-  router.post("/programs/:id/runs", handler((req, res) => {
+  router.post("/programs/:id/runs", handler(async (req, res) => {
     const workspaceId = req.body?.workspaceId;
     if (workspaceId !== undefined && typeof workspaceId !== "string") throw new BadRequestError("workspaceId must be a workspace id");
+    await swarm.refreshModels();
     res.status(202).json({ run: swarm.startRun(String(req.params.id), req.body?.settings, workspaceId ? { workspaceId } : undefined) });
   }));
 
@@ -79,14 +80,18 @@ export function swarmRouter(swarm: SwarmService): Router {
     });
   }));
 
-  router.get("/cascade", handler((_req, res) => res.json(swarm.cascadeView())));
+  router.get("/cascade", handler(async (_req, res) => {
+    await swarm.refreshModels();
+    res.json(swarm.cascadeView());
+  }));
 
   router.get("/settings", handler((_req, res) => res.json({ settings: swarm.settings.get() })));
 
   router.put("/settings", handler((req, res) => res.json({ settings: swarm.setSettings(req.body?.settings) })));
 
-  router.put("/cascade", handler((req, res) => {
+  router.put("/cascade", handler(async (req, res) => {
     swarm.setCascade(req.body?.config);
+    await swarm.refreshModels();
     res.json(swarm.cascadeView());
   }));
 

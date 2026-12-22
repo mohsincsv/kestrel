@@ -293,10 +293,24 @@ export interface ModelRef {
   model: string;
 }
 
+/** Where a run's tiers get their models: the ones connected in Settings, or the owner's Claude subscription through Claude Code. */
+export type ModelSource = "connected" | "claude-code";
+
+/** The provider name of a model that Claude Code answers for. */
+export const CLAUDE_CODE = "claude-code";
+
+/** The tiers when the source is the Claude subscription. */
+export const CLAUDE_TIERS: Record<ModelTier, ModelRef> = {
+  economy: { provider: CLAUDE_CODE, model: "claude-haiku-5-5" },
+  balanced: { provider: CLAUDE_CODE, model: "claude-sonnet-5-5" },
+  frontier: { provider: CLAUDE_CODE, model: "claude-opus-5-5" },
+};
+
 /** A model that explores beside the explore tier's own, with the price its calls are reserved at. */
 export interface Explorer extends ModelRef, TierPrice {}
 
 export interface CascadeConfig {
+  source: ModelSource;
   /** Explore starts at its rule's tier and moves one tier up after this many waves in a row without a promotion. */
   stagnationWaves: number;
   /** The tier each purpose uses. Explore's is where it starts; audit and synthesis stay put. */
@@ -364,7 +378,7 @@ export interface SpendSummary {
   runs: RunSpend[];
 }
 
-export type RunStopReason = "waves-done" | "target-reached" | "stagnated" | "spend-cap" | "stopped-by-owner" | "interrupted" | "error";
+export type RunStopReason = "waves-done" | "target-reached" | "stagnated" | "spend-cap" | "model-unavailable" | "stopped-by-owner" | "interrupted" | "error";
 
 export interface RunSummary {
   id: string;

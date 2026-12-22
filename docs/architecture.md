@@ -37,7 +37,7 @@ cross-site write, so a web page the owner visits cannot drive agents that run co
 | `bin/`, `server/cli/` | The [`kestrel` command](command-line.md). `operations.ts` is what it can do, `main.ts` offers that to a terminal and `mcp.ts` to a coding agent. |
 | `server/api/` | REST routes and SQLite for channels, conversations, issues, deliveries, documents and triggers. Workspaces are in `server/workspaces.ts`. |
 | `server/kernel/` | The Python kernel each agent session can start. |
-| `server/claude-bridge.ts` | Chats that run on the official Claude Code CLI under the owner's own login. |
+| `server/claude-bridge.ts` | Chats that run on the official Claude Code CLI under the owner's own login. Swarm workers use it through `server/swarm/claude-code-client.ts`. |
 | `shared/` | Types shared by server and UI, and the words and number formats for a run that the UI and the command line share (`swarm-words.ts`, `swarm-format.ts`). `swarm.ts` is the engine's data model; read it next to the engine doc. |
 | `src/components/<surface>/` | One folder per workbench surface: `programs`, `runs`, `gates`, `notebooks`, `feed`, `budget`, plus `swarm` (graph stage and monitor), `chat`, `channels`, `docs`, `agents`, `settings`, `shell`, `ui`. |
 | `src/store/`, `src/lib/` | Client state and API clients; `src/lib/swarm-api.ts` is the engine's client. |
@@ -118,4 +118,5 @@ failing to boot.
 | u33 | `kestrel mcp`: a coding agent takes the starter program from a new folder to a saved result, through a real MCP client |
 | u34 | The skill and the site's `llms.txt`: every command, flag, tool, file and link they name exists |
 | u35 | The comparison script: what it may conclude from its repeats, and that it keeps to the money and to its own folder |
+| u36 | Runs on a Claude subscription: what each call sends, every way it can end, and whole runs, against a stand-in for the app |
 | u23 | The six workbench surfaces |

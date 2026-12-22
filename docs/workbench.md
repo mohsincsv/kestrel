@@ -9,7 +9,7 @@ The desktop UI is organised around the swarm. The sidebar's top block lists six 
 | Gates | For one run: the three rungs with entered, passed, pruned and failed counts, the evaluations the ladder saved, the promotion queue, the tabu list and aspiration events. | `src/components/gates/` |
 | Notebooks | The folder's documents with their Python kernels, and a read-only viewer of each program's head, elites and seed. | `src/components/notebooks/` |
 | Feed | Channels, chats and the crew, where the lead posts run milestones to #general. | `src/components/feed/` |
-| Models and budget | The cascade (job to tier to provider and model), extra models to explore with and their prices, the stagnation setting, per-run and daily caps, spend meters, the jail and the unjailed switch, recent ledger lines. | `src/components/budget/` |
+| Models and budget | Whether runs use connected models or a Claude subscription, the cascade (job to tier to provider and model), extra models to explore with and their prices, the stagnation setting, per-run and daily caps, spend meters, the jail and the unjailed switch, recent ledger lines. | `src/components/budget/` |
 
 Settings stays at the bottom of the sidebar. Under the six surfaces the sidebar keeps quick lists: recent notebooks, Issues, Channels, Crew and Chats.
 

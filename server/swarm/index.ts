@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ArtifactRef, CascadeConfig, CascadeView, Ending, FileChange, FrontierState, ModelRef, ProgramDetail, PromotionProof, RunReport, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings, Trajectory } from "../../shared/swarm.js";
+import { type ArtifactRef, type CascadeConfig, type CascadeView, CLAUDE_CODE, CLAUDE_TIERS, type Ending, type FileChange, type FrontierState, type ModelRef, type ProgramDetail, type PromotionProof, type RunReport, type ScorePoint, type ProgramSpec, type ProgramSummary, type RunDetail, type RunStopReason, type RunSummary, type SpendSummary, type SwarmEvent, type SwarmEventInput, type SwarmSettings, type Trajectory } from "../../shared/swarm.js";
 import type { ModelTier } from "../../shared/types.js";
 import { diffTrees } from "./change-set.js";
 import { type Clock, SystemClock } from "./clock.js";
@@ -42,6 +42,8 @@ export interface SwarmDeps {
   tiers?: () => Record<ModelTier, { provider: string; model: string }>;
   /** Whether a connected provider offers a model. Without it, any name is taken. */
   offers?: (ref: ModelRef) => boolean;
+  /** Finds out again whether Claude Code is signed in. Asked for only while the owner's models come from it. */
+  refreshClaude?: () => Promise<void>;
   /** What the model a call runs on lists as its price. Without it, calls are reserved at the owner's price table alone. */
   listed?: CascadeDeps["listed"];
   /** The argv[0] verifier commands carry, so the guardian can reap them if Kestrel dies. */
@@ -74,6 +76,8 @@ export interface ArtifactView {
 }
 
 const VIEW_TEXT_LIMIT = 256 * 1024;
+
+const usesClaude = (c: CascadeConfig): boolean => c.source === CLAUDE_CODE || c.explorers.some((e) => e.provider === CLAUDE_CODE);
 
 /** Owns programs, runs and the live event stream. The HTTP layer is a thin skin over this. */
 export class SwarmService {
@@ -314,13 +318,15 @@ export class SwarmService {
     const config = this.cascadeConfig.get();
     const missing = this.notOffered(config.explorers);
     if (missing.length) throw new ConflictError(`no connected provider offers ${missing.join(" or ")}. Connect it, or take it off the explore models in Models and budget.`);
-    const explore = this.deps.tiers?.()[config.rules.explore];
+    const explore = this.tiers(config)?.[config.rules.explore];
+    if (explore?.provider === CLAUDE_CODE && this.notOffered([explore]).length) throw new ConflictError("runs are set to use your Claude subscription, and Claude Code is not installed or not signed in. Sign in under Settings, Providers, or pick connected models in Models and budget.");
     if (explore && this.notOffered([explore]).length) throw new ConflictError(`the ${config.rules.explore} tier explores on ${modelName(explore)}, and no connected provider offers it. Connect one in the workbench under Settings, Providers, or give the tier another model.`);
     if (this.jailKind === "none" && !this.settings.get().allowUnjailed) throw new ConflictError("this machine has no OS jail, so candidate code could read the verifier's hidden files. Turn on allowUnjailed in the swarm settings to run anyway.");
     const { problem } = this.frontierOf(programId);
     if (problem) throw new ConflictError(`the program's frontier cannot be read, so a run would start over and overwrite it: ${problem}`);
     const spec = this.fixedOf(programId).spec;
     if (spec.worker === "agent" && !this.agentWorker) throw new ConflictError(`${spec.name} asks for the agent worker, which this Kestrel did not set up. Set "worker": "patch" in its program.json.`);
+    if (spec.worker === "agent" && usesClaude(config)) throw new ConflictError(`${spec.name} asks for the agent worker, which cannot run on a Claude subscription. Set "worker": "patch" in its program.json, or pick connected models in Models and budget.`);
     let settings;
     try {
       settings = resolveSettings(spec, overrides);
@@ -456,7 +462,7 @@ export class SwarmService {
   cascadeView(): CascadeView {
     const recent = this.runs().slice(0, 20).map((r) => r.id);
     const config = this.cascadeConfig.get();
-    const tiers = this.deps.tiers?.() ?? null;
+    const tiers = this.tiers(config);
     return { config, tiers, missing: this.notOffered([...(tiers ? [tiers[config.rules.explore]] : []), ...config.explorers]), spend: this.ledger.summary((id) => this.cascade.capFor(id), config.dailyCapUsd, recent), jail: this.jailKind, settings: this.settings.get(), ledger: this.ledger.recent(12), problem: this.cascadeConfig.problem };
   }
 
@@ -467,6 +473,16 @@ export class SwarmService {
       if (err instanceof SpecError) throw new BadRequestError(`swarm settings are invalid: ${err.problems.join("; ")}`);
       throw err;
     }
+  }
+
+  /** What each tier runs on under `config`. Null when this service was not told what is connected. */
+  private tiers(config: CascadeConfig): Record<ModelTier, ModelRef> | null {
+    return config.source === CLAUDE_CODE ? CLAUDE_TIERS : (this.deps.tiers?.() ?? null);
+  }
+
+  /** Brings what is known about the owner's models up to date, before it is shown or a run depends on it. */
+  async refreshModels(): Promise<void> {
+    if (usesClaude(this.cascadeConfig.get())) await this.deps.refreshClaude?.();
   }
 
   /** Those of `models` that no connected provider can answer for. */
