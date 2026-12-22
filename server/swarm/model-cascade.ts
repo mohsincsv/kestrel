@@ -262,7 +262,7 @@ interface RunCascade {
   capUsd: number;
   tierIndex: number;
   stagnant: number;
-  /** Set when a call billed more than it reserved. The price table is wrong, so the run makes no more calls. */
+  /** Set when a call billed more than it reserved. The known prices are wrong, so the run makes no more calls. */
   halted: boolean;
   /** The extra explore models as they were when the run started, so an edit to the config never strands a worker. */
   explorers: Explorer[];
@@ -273,6 +273,15 @@ export interface CascadeDeps {
   ledger: SpendLedger;
   config: () => CascadeConfig;
   emit: (runId: string, event: SwarmEventInput) => void;
+  /** The most that a tier's model, or a named one, lists per million tokens for a request of at most `inputTokens`. */
+  listed?: (on: ModelTier | ModelRef, inputTokens: number) => TierPrice;
+}
+
+/** What a model call runs on, and the owner's price for it. */
+interface CallTarget {
+  tier: ModelTier;
+  price: TierPrice;
+  extra?: Explorer;
 }
 
 /** One reserved model call. Exactly one of its two settlements is called, once. */
@@ -306,7 +315,7 @@ export class ModelCascade {
   }
 
   /** What a call runs on: its purpose's tier, or one of the run's extra explore models at that model's own price. */
-  private target(runId: string, purpose: CascadePurpose, model?: ModelRef): { tier: ModelTier; price: TierPrice; extra?: Explorer } {
+  private target(runId: string, purpose: CascadePurpose, model?: ModelRef): CallTarget {
     const tier = this.tierFor(runId, purpose);
     if (!model) return { tier, price: this.deps.config().prices[tier] };
     const extra = purpose === "explore" ? this.explorersOf(runId).find((e) => modelName(e) === modelName(model)) : undefined;
@@ -340,9 +349,11 @@ export class ModelCascade {
     return this.deps.config().maxOutputTokens;
   }
 
-  /** The cost bound of a call that sends at most `inputBytes` and may produce `maxTokens`, at `price`. */
-  private upperBound(price: TierPrice, inputBytes: number, maxTokens: number): number {
-    return ((inputBytes + REQUEST_OVERHEAD_TOKENS) * price.inputPerMTok + maxTokens * price.outputPerMTok) / 1_000_000;
+  /** The cost bound of a call that sends at most `inputBytes` and may produce `maxTokens`: at the owner's price, or the model's listed one where that is higher. */
+  private upperBound({ tier, price, extra }: CallTarget, inputBytes: number, maxTokens: number): number {
+    const inputTokens = inputBytes + REQUEST_OVERHEAD_TOKENS;
+    const listed = this.deps.listed?.(extra ?? tier, inputTokens) ?? price;
+    return (inputTokens * Math.max(price.inputPerMTok, listed.inputPerMTok) + maxTokens * Math.max(price.outputPerMTok, listed.outputPerMTok)) / 1_000_000;
   }
 
   /** Throws SpendCapError when a call of this size could not be afforded now, without reserving anything. */
@@ -350,11 +361,11 @@ export class ModelCascade {
     const state = this.runs.get(runId);
     if (state?.halted) throw this.haltedError(runId, state);
     const cfg = this.deps.config();
-    this.deps.ledger.check(runId, this.upperBound(this.target(runId, purpose, call.model).price, call.inputBytes, call.maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
+    this.deps.ledger.check(runId, this.upperBound(this.target(runId, purpose, call.model), call.inputBytes, call.maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
   }
 
   private haltedError(runId: string, state: RunCascade): SpendCapError {
-    return new SpendCapError("run", state.capUsd, this.deps.ledger.runUsd(runId), "this run is halted: a model call billed more than it reserved, so the price table is below the real prices");
+    return new SpendCapError("run", state.capUsd, this.deps.ledger.runUsd(runId), "this run is halted: a model call billed more than it reserved, so its real price is above both the price table and the one its provider lists");
   }
 
   /**
@@ -367,12 +378,13 @@ export class ModelCascade {
     const cfg = this.deps.config();
     const state = this.runs.get(runId);
     if (state?.halted) throw this.haltedError(runId, state);
-    const { tier, price, extra } = this.target(runId, purpose, call.model);
+    const target = this.target(runId, purpose, call.model);
+    const { tier, price, extra } = target;
     /** The tier as the record names it: an extra model belongs to none. */
     const on = extra ? null : tier;
     const maxTokens = Math.min(call.maxTokens ?? cfg.maxOutputTokens, cfg.maxOutputTokens);
     const { ledger } = this.deps;
-    const res = ledger.reserve(runId, this.upperBound(price, call.inputBytes, maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
+    const res = ledger.reserve(runId, this.upperBound(target, call.inputBytes, maxTokens), { runCapUsd: this.capFor(runId), dayCapUsd: cfg.dailyCapUsd });
     const table = (inTok: number, outTok: number) => (inTok * price.inputPerMTok + outTok * price.outputPerMTok) / 1_000_000;
     let settled = false;
     const owner = call.trajectoryId ? { trajectoryId: call.trajectoryId } : {};

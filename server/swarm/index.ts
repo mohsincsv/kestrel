@@ -9,7 +9,7 @@ import { type Clock, SystemClock } from "./clock.js";
 import { relativeGain } from "./frontier-archive.js";
 import { acquireEngineLock } from "./instance-lock.js";
 import { detectJail, type JailKind } from "./jail-cli.js";
-import { CascadeConfigStore, type ModelClient, ModelCascade, modelName, parseCascadeConfig, SpendLedger } from "./model-cascade.js";
+import { type CascadeDeps, CascadeConfigStore, type ModelClient, ModelCascade, modelName, parseCascadeConfig, SpendLedger } from "./model-cascade.js";
 import { CorruptStateError, type FileMap, InvalidTreeError, isProgramId, type ProgramMeta, ProgramStore } from "./program-store.js";
 import { RunExecution } from "./run-loop.js";
 import { killAllChildren, SandboxRunner, sweepStaleWork } from "./sandbox.js";
@@ -42,6 +42,8 @@ export interface SwarmDeps {
   tiers?: () => Record<ModelTier, { provider: string; model: string }>;
   /** Whether a connected provider offers a model. Without it, any name is taken. */
   offers?: (ref: ModelRef) => boolean;
+  /** What the model a call runs on lists as its price. Without it, calls are reserved at the owner's price table alone. */
+  listed?: CascadeDeps["listed"];
   /** The argv[0] verifier commands carry, so the guardian can reap them if Kestrel dies. */
   processTag?: string;
   /** How long a worker may ignore its abort before the engine gives up on it. */
@@ -109,7 +111,7 @@ export class SwarmService {
       this.ledger = new SpendLedger(join(deps.home, "swarm", "ledger.jsonl"), this.clock);
       this.cascadeConfig = new CascadeConfigStore(join(deps.home, "swarm", "cascade.json"));
       this.settings = new SwarmSettingsStore(join(deps.home, "swarm", "settings.json"));
-      this.cascade = new ModelCascade({ client: deps.modelClient, ledger: this.ledger, config: () => this.cascadeConfig.get(), emit: (runId, e) => this.emit(runId, e) });
+      this.cascade = new ModelCascade({ client: deps.modelClient, ledger: this.ledger, config: () => this.cascadeConfig.get(), emit: (runId, e) => this.emit(runId, e), listed: deps.listed });
       this.worker = deps.worker(this.cascade);
       this.agentWorker = deps.agentWorker?.(this.cascade);
       this.synthesizer = deps.synthesizer?.(this.cascade);

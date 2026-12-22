@@ -1,5 +1,5 @@
 import { processTag } from "../guardian.js";
-import { type Models, namedModel, offersModel } from "../bridge/models.js";
+import { listedPrice, type Models, namedModel, offersModel } from "../bridge/models.js";
 import { SwarmService } from "./index.js";
 import { type ModelClient, ModelCallError } from "./model-cascade.js";
 import type { PiManagerPool } from "../bridge/pool.js";
@@ -61,5 +61,6 @@ export function createSwarmService(models: Models, home: string, pool: PiManager
     processTag: processTag("service", "swarm-verify"),
     tiers: () => models.file().tiers,
     offers: (ref) => offersModel(models, ref),
+    listed: (on, inputTokens) => listedPrice(typeof on === "string" ? models.forTier(on) : namedModel(models, on), inputTokens),
   });
 }

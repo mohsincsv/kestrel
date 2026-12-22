@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
+import type { TierPrice } from "../../shared/swarm.js";
 import type { ModelTier, SessionRecord } from "../../shared/types.js";
 import { KESTREL_HOME } from "../engine/crew.js";
 import { type ModelsFile, modelsFilePath, readModelsFile, TIERS, writeModelsFile } from "./models-file.js";
@@ -102,6 +103,12 @@ export const isConnected = (models: Models, provider: string): boolean => models
 /** Whether a call to this model could be answered: its provider is connected or listed in models.json, and offers it. */
 export const offersModel = (models: Models, ref: { provider: string; model: string }): boolean =>
   (Object.hasOwn(models.file().providers, ref.provider) || isConnected(models, ref.provider)) && models.runtime.getModel(ref.provider, ref.model) !== undefined;
+
+/** The most `model` lists per million tokens for a request of at most `inputTokens`. Writing to the cache can cost more than plain input. */
+export function listedPrice(model: Model<Api>, inputTokens: number): TierPrice {
+  const rates = [model.cost, ...(model.cost.tiers ?? []).filter((t) => inputTokens > t.inputTokensAbove)];
+  return { inputPerMTok: Math.max(...rates.flatMap((r) => [r.input, r.cacheRead, r.cacheWrite])), outputPerMTok: Math.max(...rates.map((r) => r.output)) };
+}
 
 /** The model a session runs on: the one its record names or else its tier's, with its output ceiling lowered when the record asks for that. */
 export function sessionModel(models: ResolvedModels, record: Pick<SessionRecord, "tier" | "model" | "maxOutputTokens">): Model<Api> {
