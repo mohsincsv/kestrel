@@ -85,7 +85,7 @@ Each line of proof is two medians of three readings, taken in turns on the new v
 run-071c8c5e on Full: every planned wave ran
   score   nothing beat v1 at 900
   others  4 failed at rung 1, the latest with "over budget"
-  spent   $0.0000 in 0 s, 2 of 2 waves, 4 candidates tried, 0 passed every rung
+  spent   <$0.0001 in 0 s, 2 of 2 waves, 4 candidates tried, 0 passed every rung
 ```
 
 `--out` writes the best version to a new or empty folder, and you copy what you want from there.
@@ -116,6 +116,8 @@ It shows the jail, the model behind each job, today's spend against the caps, th
 | `stop` | `kestrel stop` |
 
 An agent gets no more reach than the command line has. It can lower a run's spending cap and not raise it, it cannot change providers or models, and nothing it calls writes into a project: it copies what it wants from the folder it saved to.
+
+[`skills/kestrel/SKILL.md`](../skills/kestrel/SKILL.md) teaches an agent when a swarm is worth it, how to write a verifier that cannot be fooled, and how to report what came back. It follows the [Agent Skills](https://agentskills.io) format, so an agent that reads skills needs only the folder: copy or link `skills/kestrel` into the place it looks.
 
 `run` spends your money. If your client asks before it calls a tool, keep that on for `run`.
 

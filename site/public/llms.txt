@@ -1,0 +1,27 @@
+# Kestrel
+
+> Kestrel runs swarms of short-lived agents against a verifier you write, and keeps only the versions that measure better. It is open source (MIT) and runs on your own machine, with your own model providers.
+
+Use Kestrel on a problem a program can score, such as code that has to get faster, smaller or more accurate while its tests still pass. It is no help on work that only a person can judge.
+
+- You give it the files to improve and a verifier with three stages: a smoke test, a correctness test, and a score on cases the agents never see.
+- Each wave starts new agents from the best verified version, and every agent changes its own copy.
+- A change is kept only when it beats the best version in a head-to-head measurement, taken outside the agent's reach.
+- Every run has a hard spending cap.
+- It runs from a workbench in the browser, from the `kestrel` command, or as MCP tools for a coding agent (`kestrel mcp`). It needs Node 22.18 or newer. It is developed and tested on macOS.
+
+## Docs
+
+- [Skill for coding agents](https://raw.githubusercontent.com/mohsincsv/kestrel/main/skills/kestrel/SKILL.md): when to use Kestrel, how to write a verifier, how to run it and report the result
+- [Command line and MCP](https://raw.githubusercontent.com/mohsincsv/kestrel/main/docs/command-line.md): install, every command, the MCP config
+- [Swarm engine](https://raw.githubusercontent.com/mohsincsv/kestrel/main/docs/swarm-engine.md): the program format, the verifier's rules, the jail, spending, known limits
+
+## Examples
+
+- [Starter program](https://github.com/mohsincsv/kestrel/tree/main/examples/template): the small complete program `kestrel init` writes
+- [Faster dedupe](https://github.com/mohsincsv/kestrel/tree/main/examples/programs/faster-dedupe): a JavaScript function to make faster without changing what it returns
+
+## Optional
+
+- [README](https://raw.githubusercontent.com/mohsincsv/kestrel/main/README.md): what Kestrel is for
+- [Architecture](https://raw.githubusercontent.com/mohsincsv/kestrel/main/docs/architecture.md): where everything lives in the source
