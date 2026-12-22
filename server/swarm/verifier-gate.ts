@@ -7,7 +7,7 @@ import { isBetter } from "./frontier-archive.js";
 import { detectJail, type JailKind, toolchainDirs, workPrefix } from "./jail-cli.js";
 import { SpendCapError } from "./model-cascade.js";
 import { execLimited, removeTree, trustedEnv } from "./sandbox.js";
-import { type ProgramPaths, ProgramStore } from "./program-store.js";
+import { type FileMap, type ProgramPaths, ProgramStore, writeTree } from "./program-store.js";
 import { Semaphore } from "./semaphore.js";
 import type { TabuMemory } from "./tabu-memory.js";
 import type { Auditor } from "./workers.js";
@@ -151,6 +151,8 @@ export class VerifierGate {
   private running = 0;
   private idleWaiters: Array<() => void> = [];
   private best0: number | null = null;
+  /** Rung 0 results of the artifacts workers started from, which every self-check is read against. */
+  private readonly parents0 = new Map<string, Promise<RungResult>>();
 
   constructor(private readonly deps: GateDeps) {
     this.slots = new Semaphore(deps.concurrency);
@@ -199,22 +201,48 @@ export class VerifierGate {
     this.ladders = null;
   }
 
-  private async runRung(rung: Rung, artifact: ArtifactRef): Promise<RungResult> {
+  /** Runs `job` in one of the slots rung commands take. */
+  withSlot<T>(job: () => Promise<T>): Promise<T> {
+    return this.slots.run(job);
+  }
+
+  /**
+   * Rung 0 for a worker trying its own copy: files that are not an artifact yet, or the artifact it started from, which is run
+   * once and remembered. The holdout is swapped for an empty folder, because the worker hears the result. It ranks nothing.
+   */
+  async tryRung0(source: FileMap | ArtifactRef, signal: AbortSignal): Promise<RungResult> {
+    if (source instanceof Map) return this.runRung(0, source, { signal, hideHoldout: true });
+    let known = this.parents0.get(source.id);
+    if (!known) {
+      // Shared between workers, so one worker losing its lease must not end it for the others.
+      known = this.runRung(0, source, { hideHoldout: true });
+      this.parents0.set(source.id, known);
+      known.catch(() => this.parents0.delete(source.id));
+    }
+    return known;
+  }
+
+  private async runRung(rung: Rung, source: ArtifactRef | FileMap, opts: { signal?: AbortSignal; hideHoldout?: boolean } = {}): Promise<RungResult> {
     return this.slots.run(async () => {
-      const { store, paths, spec, programId, signal } = this.deps;
+      const { store, paths, spec, programId } = this.deps;
+      const signals = [this.deps.signal, opts.signal].filter((s): s is AbortSignal => s !== undefined);
+      const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
       if (signal?.aborted) throw new RunAbortedError();
       const work = realpathSync(mkdtempSync(join(tmpdir(), workPrefix("verify"))));
       const started = Date.now();
       try {
         const dirs = { candidate: join(work, "candidate"), home: join(work, "home"), tmp: join(work, "tmp"), cwd: join(work, "cwd") };
         for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true, mode: 0o700 });
-        store.materialize(programId, artifact.id, dirs.candidate);
-        const subst: Record<string, string> = { "{node}": process.execPath, "{candidate}": dirs.candidate, "{verifier}": paths.verifier, "{holdout}": paths.holdout };
+        if (source instanceof Map) writeTree(dirs.candidate, source);
+        else store.materialize(programId, source.id, dirs.candidate);
+        const holdout = opts.hideHoldout ? join(work, "no-holdout") : paths.holdout;
+        if (opts.hideHoldout) mkdirSync(holdout);
+        const subst: Record<string, string> = { "{node}": process.execPath, "{candidate}": dirs.candidate, "{verifier}": paths.verifier, "{holdout}": holdout };
         const argv = spec.rungs[rung].command.map((a) => a.replace(/\{(node|candidate|verifier|holdout)\}/g, (m) => subst[m]));
         const env = trustedEnv(dirs, {
           KESTREL_CANDIDATE: dirs.candidate,
           KESTREL_VERIFIER: paths.verifier,
-          KESTREL_HOLDOUT: paths.holdout,
+          KESTREL_HOLDOUT: holdout,
           KESTREL_RUNG: String(rung),
           KESTREL_NODE: process.execPath,
           KESTREL_JAIL: this.deps.jailCli,

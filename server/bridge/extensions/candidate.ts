@@ -1,6 +1,7 @@
 import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import { agentPrompt, CANDIDATE_ACTIONS, runCandidateAction, type SessionMeter, trajectoryAccess } from "../../swarm/agent-session.js";
+import { agentPrompt, CANDIDATE_ACTIONS, runCandidateAction, runCandidateTry, type SessionMeter, trajectoryAccess } from "../../swarm/agent-session.js";
+import { PROBE_LANGUAGES } from "../../swarm/sandbox.js";
 import type { SessionHost } from "../host.js";
 import { reply, stringEnum } from "./util.js";
 
@@ -10,12 +11,13 @@ import { reply, stringEnum } from "./util.js";
 const Params = Type.Object({
   action: stringEnum(CANDIDATE_ACTIONS),
   path: Type.Optional(Type.String({ description: "A path relative to the artifact's root. For list, an optional folder to list." })),
-  content: Type.Optional(Type.String({ description: "write: the file's complete new content." })),
+  content: Type.Optional(Type.String({ description: "write: the file's complete new content. run: the code." })),
+  language: Type.Optional(stringEnum(PROBE_LANGUAGES)),
 });
 type Params = Static<typeof Params>;
 
 const DESCRIPTION =
-  "Your working copy of the artifact. `list` shows its files, `read` returns a file, `write` replaces a file with `content` (creating it when new), `delete` removes one. Paths are relative to the artifact's root; absolute paths and `..` are refused.";
+  "Your working copy of the artifact. `list` shows its files, `read` returns a file, `write` replaces a file with `content` (creating it when new), `delete` removes one. Paths are relative to the artifact's root; absolute paths and `..` are refused. `check` scores the copy on the verifier's first rung. `run` runs the code in `content`, a JavaScript module or, with `language` python, a Python script. It starts in the artifact's root, so `./src/x.mjs` imports work, can read the files but not change them, has no network, and returns what it printed.";
 
 export function candidateTool(host: SessionHost): ExtensionFactory {
   return (pi) => {
@@ -30,7 +32,7 @@ export function candidateTool(host: SessionHost): ExtensionFactory {
         async execute(_id, p: Params) {
           const a = access();
           if (!a) return reply("This trajectory is over.", true);
-          const out = runCandidateAction(a, p);
+          const out = p.action === "check" || p.action === "run" ? await runCandidateTry(a, { action: p.action, code: p.content, language: p.language }) : runCandidateAction(a, { ...p, action: p.action });
           return reply(out.text, out.isError);
         },
       }),

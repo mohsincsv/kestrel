@@ -64,6 +64,8 @@ export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
       return { text: `Worker ${workerLabel(e.trajectoryId)} ran out of time and lost its lease.`, tone: "warn" };
     case "lease-reclaimed":
       return { text: `A new worker took over ${workerLabel(e.trajectoryId)}, try ${e.attempt}.`, tone: "warn" };
+    case "self-check":
+      return { text: `Worker ${workerLabel(e.trajectoryId)} tried its change on rung 0: ${e.pass ? `it passed${e.score === undefined ? "" : `, score ${fmtScore(e.score)}`}` : "it failed"}.`, tone: "quiet" };
     case "trajectory-submitted":
       return { text: `Worker ${workerLabel(e.trajectoryId)} submitted a change to ${e.changedPaths.slice(0, 2).join(", ") || "no files"}${e.changedPaths.length > 2 ? ` and ${e.changedPaths.length - 2} more` : ""}.`, tone: "run" };
     case "submission-rejected":

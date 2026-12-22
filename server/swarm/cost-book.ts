@@ -7,7 +7,7 @@ export const NO_USE: ModelUse = { calls: 0, inputTokens: 0, outputTokens: 0, usd
 
 type Times = Omit<TrajectoryCost, keyof ModelUse>;
 
-const ZERO: TrajectoryCost = { queueMs: 0, workMs: 0, verifyWaitMs: 0, verifyMs: 0, promoteMs: 0, handoffBytes: 0, ...NO_USE };
+const ZERO: TrajectoryCost = { queueMs: 0, workMs: 0, verifyWaitMs: 0, verifyMs: 0, promoteMs: 0, handoffBytes: 0, checks: 0, probes: 0, ...NO_USE };
 const FIELDS = Object.keys(ZERO) as Array<keyof TrajectoryCost>;
 const WASTED: ReadonlyArray<Trajectory["status"]> = ["failed", "abandoned", "pruned"];
 

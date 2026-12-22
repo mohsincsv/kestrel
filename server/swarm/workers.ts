@@ -6,12 +6,15 @@ import type { FileMap } from "./program-store.js";
 import type { ModelCascade } from "./model-cascade.js";
 import type { Sandbox } from "./sandbox.js";
 import type { Handoff } from "./scheduler.js";
+import type { Tries } from "./tries.js";
 
 export interface WorkerContext {
   runId: string;
   handoff: Handoff;
   /** The trajectory's own execroot, holding the parent artifact. The worker edits it and returns. */
   sandbox: Sandbox;
+  /** What the worker may try on its copy before it returns. */
+  tries: Tries;
   /** Aborted when the lease expires or the owner stops the run. */
   signal: AbortSignal;
   /** Extends the lease. A worker that makes progress over a long time calls it. False once the lease is lost. */

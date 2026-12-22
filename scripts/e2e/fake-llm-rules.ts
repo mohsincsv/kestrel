@@ -404,15 +404,16 @@ function U23_RULES(): Rule[] {
 
 /**
  * U24 (agent worker): scripted tool calls for a trajectory session, chosen by its trajectory index and by how many tool results
- * it has seen. Index 0 reads then writes a correct fast version, 1 tries paths that leave the root and then edits a protected
- * file, 2 deletes a file that is not there then writes the fast version, 3 breaks ordering. `#u24-slow` in the objective makes
- * the first reply stream for seconds, so a short lease expires under it. `#u24-hold` does the same so several sessions' first calls overlap.
+ * it has seen. Index 0 reads, runs a line of its own code, writes a correct fast version and checks it, 1 tries paths that leave
+ * the root and then edits a protected file, 2 deletes a file that is not there then writes the fast version, 3 breaks ordering.
+ * `#u24-slow` in the objective makes the first reply stream for seconds, so a short lease expires under it. `#u24-hold` does the
+ * same so several sessions' first calls overlap.
  */
 function U24_RULES(): Rule[] {
   const fast = "export function dedupe(list) {\n  const seen = new Set();\n  const out = [];\n  for (const item of list) {\n    if (item !== item) continue;\n    if (!seen.has(item)) {\n      seen.add(item);\n      out.push(item);\n    }\n  }\n  return out;\n}\n";
   const write = (path: string, content: string) => ({ name: "candidate", arguments: { action: "write", path, content } });
   const scripts: Array<Array<{ name: string; arguments: Record<string, unknown> }>> = [
-    [{ name: "candidate", arguments: { action: "list" } }, { name: "candidate", arguments: { action: "read", path: "src/dedupe.mjs" } }, write("src/dedupe.mjs", fast)],
+    [{ name: "candidate", arguments: { action: "list" } }, { name: "candidate", arguments: { action: "read", path: "src/dedupe.mjs" } }, { name: "candidate", arguments: { action: "run", content: "import { dedupe } from './src/dedupe.mjs';\nconsole.log(JSON.stringify(dedupe([1, 1, 2])));" } }, write("src/dedupe.mjs", fast), { name: "candidate", arguments: { action: "check" } }],
     [write("../x", "x"), write("/tmp/u24-absolute.txt", "x"), write("tests/cases.json", "[]"), write("src/dedupe.mjs", fast)],
     [{ name: "candidate", arguments: { action: "delete", path: "src/missing.mjs" } }, write("src/dedupe.mjs", fast)],
     [write("src/dedupe.mjs", "export function dedupe(list) {\n  return [...new Set(list)].sort();\n}\n")],

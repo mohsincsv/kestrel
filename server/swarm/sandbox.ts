@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, constants, fchmodSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, unlinkSync, writeSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { type JailKind, type JailLimits, detectJail, jailCommand, jailedEnv, removeTree, sweepStaleWork, toolchainDirs, workPrefix } from "./jail-cli.js";
 import { artifactPathProblem, SCRATCH_DIR } from "./paths.js";
@@ -54,6 +54,20 @@ export interface ExecOptions {
   signal?: AbortSignal;
 }
 
+export const PROBE_LANGUAGES = ["javascript", "python"] as const;
+
+/** Code a worker wrote to try something on its files: a JavaScript module or a Python script. */
+export interface Probe {
+  language: (typeof PROBE_LANGUAGES)[number];
+  code: string;
+}
+
+const PROBE_ARGV: Record<Probe["language"], (code: string) => string[]> = {
+  javascript: (code) => [process.execPath, "--input-type=module", "-e", code],
+  python: (code) => ["python3", "-c", code],
+};
+const PROBE_MEMORY_MB = 512;
+
 /** Process groups of commands still running. They are killed when the engine shuts down or the process exits. */
 const liveGroups = new Set<number>();
 let exitHook = false;
@@ -90,6 +104,10 @@ function descendants(pid: number): number[] {
 export interface ExecJail {
   kind: JailKind;
   root: string;
+  /** The only place the command may write, when that is not `root`. */
+  scratch?: string;
+  /** Whether it may start other processes. Defaults to true. */
+  processes?: boolean;
   deny: string[];
   limits?: Partial<JailLimits>;
 }
@@ -101,7 +119,7 @@ export interface ExecJail {
  */
 export function execLimited(argv: string[], cwd: string, env: Record<string, string>, timeoutMs: number, jail: ExecJail | null, opts: { signal?: AbortSignal; argv0?: string } = {}): Promise<ExecResult> {
   const started = Date.now();
-  const { cmd, args } = jail ? jailCommand(jail.kind, { root: jail.root, deny: jail.deny, allowRead: toolchainDirs(), processes: true, limits: { cpuSeconds: Math.ceil(timeoutMs / 1000) + 1, ...jail.limits }, argv }) : { cmd: argv[0], args: argv.slice(1) };
+  const { cmd, args } = jail ? jailCommand(jail.kind, { root: jail.root, ...(jail.scratch ? { scratch: jail.scratch, cwd } : {}), deny: jail.deny, allowRead: toolchainDirs(), processes: jail.processes ?? true, limits: { cpuSeconds: Math.ceil(timeoutMs / 1000) + 1, ...jail.limits }, argv }) : { cmd: argv[0], args: argv.slice(1) };
   if (!exitHook) {
     exitHook = true;
     process.on("exit", killAllChildren);
@@ -316,6 +334,27 @@ export class Sandbox {
     const jail = this.jail !== "none" && opts.jailed !== false ? { kind: this.jail, root: this.root, deny: this.deny, limits: opts.limits } : null;
     const env = strippedEnv(this.root, opts.env);
     return execLimited(argv, opts.cwd ?? this.root, env, opts.timeoutMs, jail, { signal: opts.signal, argv0: this.tag });
+  }
+
+  /**
+   * Runs a worker's own code beside its files. The files are read-only to it, what it writes goes to a scratch folder that is
+   * removed when it ends, and it is one process that can start no other, so nothing it does can reach the candidate or outlive
+   * the call. Host paths are taken out of what it printed, because a model reads that. Refused where there is no jail.
+   */
+  async probe(p: Probe, opts: { timeoutMs: number; signal?: AbortSignal }): Promise<ExecResult> {
+    if (this.closed) throw new SandboxEscapeError("the sandbox is closed");
+    if (this.jail === "none") throw new SandboxEscapeError("this machine has no jail, so code cannot be run here");
+    const scratch = realpathSync(mkdtempSync(join(dirname(this.root), workPrefix("exec"))));
+    try {
+      mkdirSync(join(scratch, SCRATCH_DIR), { mode: 0o700 });
+      const jail: ExecJail = { kind: this.jail, root: this.root, scratch, processes: false, deny: this.deny, limits: { memoryMb: PROBE_MEMORY_MB } };
+      const out = await execLimited(PROBE_ARGV[p.language](p.code), this.root, jailedEnv(scratch), opts.timeoutMs, jail, { signal: opts.signal, argv0: this.tag });
+      const home = homedir();
+      const clean = (text: string) => (home === sep ? text : text.replaceAll(home, "~")).replaceAll(this.root, ".").replaceAll(scratch, "<scratch>");
+      return { ...out, stdout: clean(out.stdout), stderr: clean(out.stderr) };
+    } finally {
+      removeTree(scratch);
+    }
   }
 
   dispose(): void {
