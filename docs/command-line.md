@@ -87,6 +87,27 @@ kestrel status [--json]
 
 It shows the jail, the model behind each job, today's spend against the caps, the programs and the latest runs. A run is refused when no connected provider offers the model it would explore on. Connect providers in the workbench under Settings, Providers.
 
+## From a coding agent
+
+`kestrel mcp` serves the same operations as [MCP](https://modelcontextprotocol.io) tools over stdio, so an agent can start a swarm on a problem and bring back what it proved. Most clients take a config like this one:
+
+```json
+{ "mcpServers": { "kestrel": { "command": "/absolute/path/to/kestrel/bin/kestrel.mjs", "args": ["mcp"] } } }
+```
+
+| Tool | Same as |
+|---|---|
+| `status` | `kestrel status` |
+| `init` | `kestrel init` |
+| `check` | `kestrel check`, with progress when the client asks for it |
+| `run` | `kestrel run --detach`. It returns at once with the run's id. |
+| `result` | `kestrel result`. `wait_seconds`, up to 50, holds the call until the run stops, and `save_to` writes the best version to a new folder. |
+| `stop` | `kestrel stop` |
+
+An agent gets no more reach than the command line has. It can lower a run's spending cap and not raise it, it cannot change providers or models, and nothing it calls writes into a project: it copies what it wants from the folder it saved to.
+
+`run` spends your money. If your client asks before it calls a tool, keep that on for `run`.
+
 ## Where the engine runs
 
 With the workbench open, the command uses its engine, and the run shows up there as it goes. With the workbench closed, the first command starts the engine on its own in the background. That engine has no agents, triggers or channels, so only a run you start can spend money. It leaves after ten idle minutes. Its log is `~/.kestrel/logs/engine.log`.

@@ -1,5 +1,6 @@
 // The `kestrel` command: everything a person at a terminal or a coding agent needs to use the swarm engine without the workbench.
 // Results go to stdout, progress to stderr. Exit codes: 0 done, 1 the answer is no or it failed, 2 the command was wrong, 3 still going.
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { checkProgram } from "../swarm/program-check.js";
@@ -50,6 +51,8 @@ async function follow(engine: EngineClient, runId: string, json: boolean, timeou
   if (report.run.status === "running") return 3;
   return report.run.stopReason === "error" || report.run.stopReason === "interrupted" ? 1 : 0;
 }
+
+const VERSION = (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version;
 
 const COMMANDS: Record<string, Command> = {
   init: {
@@ -139,6 +142,16 @@ const COMMANDS: Record<string, Command> = {
       return 0;
     },
   },
+  mcp: {
+    usage: "kestrel mcp",
+    summary: "Serve the same operations as MCP tools over stdio, for a coding agent.",
+    async run(args) {
+      parseArgs({ args, options: {} });
+      const { serveMcp } = await import("./mcp.js");
+      await serveMcp(VERSION);
+      return 0;
+    },
+  },
 };
 
 function help(): string {
@@ -150,6 +163,10 @@ async function main(argv: string[]): Promise<number> {
   const [name, ...rest] = argv;
   if (!name || name === "help" || name === "--help" || name === "-h") {
     print(help());
+    return 0;
+  }
+  if (name === "--version") {
+    print(VERSION);
     return 0;
   }
   const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : null;
