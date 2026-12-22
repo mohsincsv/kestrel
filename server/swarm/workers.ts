@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Metrics } from "../../shared/swarm.js";
+import { briefText } from "./briefs.js";
 import type { ChangeSet } from "./change-set.js";
 import type { FileMap } from "./program-store.js";
 import type { ModelCascade } from "./model-cascade.js";
@@ -72,19 +73,20 @@ function renderFiles(files: Array<{ path: string; bytes: number; text?: string }
 
 const fmt = (m: Metrics) => Object.entries(m).map(([k, v]) => `${k}=${v}`).join(", ") || "none";
 
-export function explorePrompt(h: Handoff): string {
-  const goal = h.direction === "maximize" ? "raise" : "lower";
+/** What every worker is told before how to work: the objective, its parent's score, its own part and what was ruled out. */
+export function taskText(h: Handoff): string[] {
   return [
-    "You are a Kestrel swarm worker. #kestrel-swarm explore",
     `Trajectory: ${h.trajectoryId}`,
     `Objective: ${h.objective}`,
-    `Your parent artifact scores ${h.parentScore} (metrics: ${fmt(h.parentMetrics)}). Make one focused change that should ${goal} the verified score. A separate verifier you cannot see checks it.`,
+    `Your parent artifact scores ${h.parentScore} (metrics: ${fmt(h.parentMetrics)}). ${h.direction === "maximize" ? "Higher" : "Lower"} is better. A separate verifier you cannot see scores your change.`,
+    briefText(h.brief, h.direction),
     h.protectedPaths.length ? `Never change these paths, the change would be rejected: ${h.protectedPaths.join(", ")}` : "",
     h.tabu.length ? `Already ruled out, so do not repeat these changes:\n${h.tabu.map((t) => `- ${t.reason}${t.rung === undefined ? "" : ` at rung ${t.rung}`}: ${t.paths.join(", ")}`).join("\n")}` : "",
-    PATCH_FORMAT,
-    "Parent files:",
-    renderFiles(h.files),
-  ].filter(Boolean).join("\n\n");
+  ].filter(Boolean);
+}
+
+export function explorePrompt(h: Handoff): string {
+  return ["You are a Kestrel swarm worker. #kestrel-swarm explore", ...taskText(h), PATCH_FORMAT, "Parent files:", renderFiles(h.files)].join("\n\n");
 }
 
 /** One completion through the cascade (explore purpose), applied only through the sandbox's confined file API. */

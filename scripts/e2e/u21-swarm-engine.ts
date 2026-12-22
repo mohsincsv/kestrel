@@ -309,7 +309,7 @@ console.log("== scheduler leases and fencing");
   const t2 = sched.claim("run-test", 1, 1);
   check("each lease carries a higher fencing token", t2.lease.token > t1.lease.token && t1.lease.token >= 1);
   const handoff = sched.handoff(t1);
-  check("a handoff carries only the objective, parent, verified metrics, tabu and files", Object.keys(handoff).sort().join() === "direction,files,objective,parent,parentMetrics,parentScore,protectedPaths,tabu,trajectoryId", Object.keys(handoff));
+  check("a handoff carries only the objective, parent, verified metrics, the worker's brief, tabu and files", Object.keys(handoff).sort().join() === "brief,direction,files,objective,parent,parentMetrics,parentScore,protectedPaths,tabu,trajectoryId", Object.keys(handoff));
   check("the handoff lists the parent's files and the active tabu", handoff.files.length === 4 && handoff.files.every((f) => f.text !== undefined) && handoff.tabu.length === 1 && handoff.tabu[0].rung === 2 && !("note" in handoff.tabu[0]));
   clock.advance(600);
   const renewed = sched.renew(t1.id, t1.lease.token);

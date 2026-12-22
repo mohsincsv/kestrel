@@ -1,4 +1,5 @@
-import type { ArtifactRef, Direction, Lease, Metrics, ProgramSpec, SubmissionRejection, SwarmEventInput, TabuEntry, Trajectory, TrajectoryStatus } from "../../shared/swarm.js";
+import type { ArtifactRef, Brief, Direction, Lease, Metrics, ProgramSpec, SubmissionRejection, SwarmEventInput, TabuEntry, Trajectory, TrajectoryStatus } from "../../shared/swarm.js";
+import { BriefBook } from "./briefs.js";
 import type { Clock, Timer } from "./clock.js";
 import type { FrontierArchive } from "./frontier-archive.js";
 import type { ProgramStore } from "./program-store.js";
@@ -13,6 +14,8 @@ export interface Handoff {
   parent: ArtifactRef;
   parentScore: number;
   parentMetrics: Metrics;
+  /** What this worker is asked to do that the others in its wave are not. */
+  brief: Brief;
   /** Change sets already ruled out: why, at which rung and where. Never the verifier's note, which can quote hidden cases. */
   tabu: Array<Pick<TabuEntry, "reason" | "rung" | "paths">>;
   /** The parent's files. A file too large or not text is listed without `text`. */
@@ -35,7 +38,7 @@ export interface SchedulerDeps {
   rng: () => number;
   emit: (event: SwarmEventInput) => void;
   /** Called with a trajectory whose expired lease was granted again, so its next attempt can start. */
-  onRegrant: (t: Extract<Trajectory, { status: "leased" }>) => void;
+  onRegrant: (t: Leased) => void;
 }
 
 const LEGAL: Record<TrajectoryStatus, readonly TrajectoryStatus[]> = {
@@ -55,7 +58,7 @@ const LEGAL: Record<TrajectoryStatus, readonly TrajectoryStatus[]> = {
 const WORKING: readonly TrajectoryStatus[] = ["leased", "expired"];
 
 export type SubmitResult = { ok: true } | { ok: false; reason: SubmissionRejection };
-export type Leased = Extract<Trajectory, { status: "leased" }>;
+export type Leased = Extract<Trajectory, { status: "leased" }> & { brief: Brief };
 
 /** Hands out leased trajectories and keeps their table. Only legal status moves are applied. */
 export class SwarmScheduler {
@@ -66,8 +69,11 @@ export class SwarmScheduler {
   private waiters = new Map<string, Array<(t: Trajectory) => void>>();
   private tokenSeq = 0;
   private claims = 0;
+  private readonly briefs: BriefBook;
 
-  constructor(private readonly deps: SchedulerDeps) {}
+  constructor(private readonly deps: SchedulerDeps) {
+    this.briefs = new BriefBook(deps.spec);
+  }
 
   get(id: string): Trajectory | undefined {
     return this.table.get(id);
@@ -82,7 +88,7 @@ export class SwarmScheduler {
   }
 
   /** The minimal state a worker gets for `t`. */
-  handoff(t: Trajectory): Handoff {
+  handoff(t: Leased): Handoff {
     const { store, programId, spec, archive, tabu } = this.deps;
     const parentElite = archive.elite(t.island, t.parent.id) ?? archive.head;
     let budget = TOTAL_TEXT_LIMIT;
@@ -99,6 +105,7 @@ export class SwarmScheduler {
       parent: t.parent,
       parentScore: parentElite.score,
       parentMetrics: parentElite.metrics,
+      brief: t.brief,
       tabu: tabu.list().map(({ reason, rung, paths }) => ({ reason, ...(rung === undefined ? {} : { rung }), paths })),
       files,
     };
@@ -109,10 +116,11 @@ export class SwarmScheduler {
     const island = this.claims++ % this.deps.islands;
     const parent = this.deps.archive.selectParent(island, this.deps.rng);
     const id = `${runId}-w${wave}-t${index}`;
-    const base = { id, runId, wave, index, island, parent: parent.artifact, attempt: 1 };
+    const brief = this.briefs.next(wave, island, parent.score);
+    const base = { id, runId, wave, index, island, parent: parent.artifact, brief, attempt: 1 };
     const t: Leased = { ...base, status: "leased", lease: this.grant(id) };
     this.table.set(id, t);
-    this.deps.emit({ type: "trajectory-leased", trajectoryId: id, wave, island, token: t.lease.token, attempt: 1, expiresAt: t.lease.expiresAt, parent: parent.artifact });
+    this.deps.emit({ type: "trajectory-leased", trajectoryId: id, wave, island, token: t.lease.token, attempt: 1, expiresAt: t.lease.expiresAt, parent: parent.artifact, brief });
     return t;
   }
 
@@ -148,7 +156,7 @@ export class SwarmScheduler {
     }
     this.aborts.get(id)?.abort(new Error("lease expired"));
     this.deps.emit({ type: "lease-expired", trajectoryId: id, token });
-    const { lease, status: _s, ...rest } = t;
+    const { lease, status: _s, ...rest } = t as Leased;
     this.move(id, { ...rest, status: "expired", lastLease: lease });
     if (t.attempt >= this.deps.maxAttempts) {
       this.move(id, { ...rest, status: "abandoned", reason: "max-attempts" });
@@ -193,7 +201,7 @@ export class SwarmScheduler {
   }
 
   base(t: Trajectory) {
-    return { id: t.id, runId: t.runId, wave: t.wave, index: t.index, island: t.island, parent: t.parent, attempt: t.attempt };
+    return { id: t.id, runId: t.runId, wave: t.wave, index: t.index, island: t.island, parent: t.parent, brief: t.brief, attempt: t.attempt };
   }
 
   /** Applies a status move, refusing an illegal one. */

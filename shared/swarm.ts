@@ -56,6 +56,19 @@ export interface AuditSpec {
 export type WorkerKind = "patch" | "agent";
 export const WORKER_KINDS: readonly WorkerKind[] = ["patch", "agent"];
 
+/** How a worker is asked to search: improve the parent's approach, replace it, take work out of it, or drop an assumption it makes. */
+export type Strategy = "refine" | "rethink" | "simplify" | "question";
+export const STRATEGIES: readonly Strategy[] = ["refine", "rethink", "simplify", "question"];
+
+/** What one worker is asked to do that the others in its wave are not. */
+export interface Brief {
+  strategy: Strategy;
+  /** Where to look, one of the program's `angles`. */
+  angle?: string;
+  /** The verified score to aim for, when the program's scores have a known end to aim at. */
+  goal?: number;
+}
+
 export interface ProgramSpec {
   name: string;
   objective: string;
@@ -75,6 +88,10 @@ export interface ProgramSpec {
   islands: number;
   slotsPerIsland: number;
   niches: NicheSpec[];
+  /** The strategies a wave spreads its workers over. */
+  strategies: Strategy[];
+  /** Parts of the problem or ideas worth a look, spread over a wave's workers. Workers read them, so nothing hidden belongs here. */
+  angles: string[];
   run: Partial<RunSettings>;
 }
 
@@ -143,6 +160,8 @@ interface TrajectoryBase {
   index: number;
   island: number;
   parent: ArtifactRef;
+  /** Missing on trajectories recorded before workers had briefs. */
+  brief?: Brief;
   /** 1 for the first lease; grows with every reclaim. */
   attempt: number;
 }
@@ -410,7 +429,7 @@ export type SwarmEvent = EventBase &
   (
     | { type: "run-started"; programId: string; settings: RunSettings; epoch: number }
     | { type: "wave-started"; wave: number; size: number; exploreTier: ModelTier }
-    | { type: "trajectory-leased"; trajectoryId: string; wave: number; island: number; token: number; attempt: number; expiresAt: number; parent: ArtifactRef }
+    | { type: "trajectory-leased"; trajectoryId: string; wave: number; island: number; token: number; attempt: number; expiresAt: number; parent: ArtifactRef; brief?: Brief }
     | { type: "lease-expired"; trajectoryId: string; token: number }
     | { type: "lease-reclaimed"; trajectoryId: string; token: number; attempt: number }
     | { type: "trajectory-submitted"; trajectoryId: string; candidate: ArtifactRef; changedPaths: string[] }

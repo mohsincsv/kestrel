@@ -1,4 +1,4 @@
-import type { PromotionRejection, PruneReason, RunStopReason, SubmissionRejection, SwarmEvent } from "../../../shared/swarm.js";
+import type { PromotionRejection, PruneReason, RunStopReason, Strategy, SubmissionRejection, SwarmEvent } from "../../../shared/swarm.js";
 import { epochLabel, fmtScore, fmtUsd } from "../swarm/format.js";
 
 export type EventTone = "info" | "run" | "ok" | "warn" | "bad" | "frontier" | "quiet";
@@ -35,6 +35,13 @@ const PROMOTION: Record<PromotionRejection, string> = {
   "stale-epoch": "the head moved on first",
   stopped: "the run was stopped",
 };
+/** What a worker's strategy asks of it, after "to". */
+export const STRATEGY: Record<Strategy, string> = {
+  refine: "refine the current approach",
+  rethink: "try a different approach",
+  simplify: "take work away",
+  question: "drop an assumption",
+};
 export const STOP_REASON: Record<RunStopReason, string> = {
   "waves-done": "every planned wave ran",
   "target-reached": "the target score was reached",
@@ -52,7 +59,7 @@ export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
     case "wave-started":
       return { text: `Wave ${e.wave} started with ${e.size} workers on the ${e.exploreTier} tier.`, tone: "info" };
     case "trajectory-leased":
-      return { text: `Worker ${workerLabel(e.trajectoryId)} took a lease on island ${e.island + 1}${e.attempt > 1 ? `, try ${e.attempt}` : ""}.`, tone: "run" };
+      return { text: `Worker ${workerLabel(e.trajectoryId)} took a lease on island ${e.island + 1}${e.brief ? ` to ${STRATEGY[e.brief.strategy]}` : ""}${e.attempt > 1 ? `, try ${e.attempt}` : ""}.`, tone: "run" };
     case "lease-expired":
       return { text: `Worker ${workerLabel(e.trajectoryId)} ran out of time and lost its lease.`, tone: "warn" };
     case "lease-reclaimed":

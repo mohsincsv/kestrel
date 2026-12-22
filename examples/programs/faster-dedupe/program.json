@@ -9,6 +9,11 @@
     { "command": ["{node}", "{verifier}/rung1.mjs"], "timeoutMs": 30000 },
     { "command": ["{node}", "{verifier}/rung2.mjs"], "timeoutMs": 60000 }
   ],
+  "angles": [
+    "How a value is remembered and looked up again",
+    "How the input is walked and the output is built",
+    "What a common kind of list lets you skip"
+  ],
   "protectedPaths": ["tests"],
   "islands": 3,
   "slotsPerIsland": 4,
