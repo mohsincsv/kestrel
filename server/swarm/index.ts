@@ -2,13 +2,15 @@ import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ArtifactRef, CascadeConfig, CascadeView, FrontierState, ModelRef, ProgramDetail, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings } from "../../shared/swarm.js";
+import type { ArtifactRef, CascadeConfig, CascadeView, FrontierState, ModelRef, ProgramDetail, PromotionProof, RunReport, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings } from "../../shared/swarm.js";
 import type { ModelTier } from "../../shared/types.js";
+import { diffTrees } from "./change-set.js";
 import { type Clock, SystemClock } from "./clock.js";
+import { relativeGain } from "./frontier-archive.js";
 import { acquireEngineLock } from "./instance-lock.js";
 import { detectJail, type JailKind } from "./jail-cli.js";
 import { CascadeConfigStore, type ModelClient, ModelCascade, modelName, parseCascadeConfig, SpendLedger } from "./model-cascade.js";
-import { InvalidTreeError, isProgramId, type ProgramMeta, ProgramStore } from "./program-store.js";
+import { CorruptStateError, InvalidTreeError, isProgramId, type ProgramMeta, ProgramStore } from "./program-store.js";
 import { RunExecution } from "./run-loop.js";
 import { killAllChildren, SandboxRunner, sweepStaleWork } from "./sandbox.js";
 import { SwarmSettingsStore } from "./settings.js";
@@ -277,13 +279,14 @@ export class SwarmService {
     return { ...this.summarize(id), spec: this.fixedOf(id).spec, frontier: this.frontierOf(id).frontier, runs: this.runs(id) };
   }
 
-  createProgram(source: string): ProgramDetail {
+  /** With `reuse`, a folder that is already a program, file for file, gives back that program and its frontier. */
+  createProgram(source: string, opts: { reuse?: boolean } = {}): ProgramDetail {
     if (typeof source !== "string" || !isAbsolute(source) || !existsSync(source) || !statSync(source).isDirectory()) throw new BadRequestError("path must be an absolute path to a program folder");
     try {
-      return this.program(this.store.create(source, this.clock.now()).meta.id);
+      return this.program((opts.reuse && this.store.findSame(source)) || this.store.create(source, this.clock.now()).meta.id);
     } catch (err) {
       if (err instanceof SpecError) throw new BadRequestError(`program.json is invalid: ${err.problems.join("; ")}`);
-      if (err instanceof InvalidTreeError) throw new BadRequestError(err.message);
+      if (err instanceof InvalidTreeError || err instanceof CorruptStateError) throw new BadRequestError(err.message);
       throw err;
     }
   }
@@ -306,8 +309,11 @@ export class SwarmService {
     this.requireProgram(programId);
     if (this.summarize(programId).activeRunId) throw new ConflictError("this program already has a run going; stop it first");
     if (this.cascadeConfig.problem) throw new ConflictError(`the cascade config could not be read, so the spend caps are unknown: ${this.cascadeConfig.problem}`);
-    const missing = this.notOffered(this.cascadeConfig.get());
+    const config = this.cascadeConfig.get();
+    const missing = this.notOffered(config);
     if (missing.length) throw new ConflictError(`no connected provider offers ${missing.join(" or ")}. Connect it, or take it off the explore models in Models and budget.`);
+    const explore = this.deps.tiers?.()[config.rules.explore];
+    if (explore && this.deps.offers?.(explore) === false) throw new ConflictError(`the ${config.rules.explore} tier explores on ${modelName(explore)}, and no connected provider offers it. Connect one in the workbench under Settings, Providers, or give the tier another model.`);
     if (this.jailKind === "none" && !this.settings.get().allowUnjailed) throw new ConflictError("this machine has no OS jail, so candidate code could read the verifier's hidden files. Turn on allowUnjailed in the swarm settings to run anyway.");
     const { problem } = this.frontierOf(programId);
     if (problem) throw new ConflictError(`the program's frontier cannot be read, so a run would start over and overwrite it: ${problem}`);
@@ -356,6 +362,11 @@ export class SwarmService {
     return exec.summary();
   }
 
+  /** The runs going right now. */
+  activeRuns(): string[] {
+    return [...this.active.keys()];
+  }
+
   /** Asks the run to stop and waits briefly for it to settle. */
   async stopRun(runId: string, reason: RunStopReason = "stopped-by-owner"): Promise<RunSummary> {
     const exec = this.active.get(runId);
@@ -391,6 +402,31 @@ export class SwarmService {
     const detail = live?.detail() ?? this.store.readRun(programId, runId);
     if (!detail) throw new NotFoundError(`No run ${runId}`);
     return detail;
+  }
+
+  /** What a run proved. Read from its event log, so a finished run reports the same thing whatever later runs did to the program. */
+  report(runId: string): RunReport {
+    const run = this.runs().find((r) => r.id === runId);
+    if (!run) throw new NotFoundError(`No run ${runId}`);
+    const { spec, meta } = this.fixedOf(run.programId);
+    let artifact: string | null = null;
+    const promotions: PromotionProof[] = [];
+    for (const e of this.events(runId)) {
+      if (e.type === "run-started") artifact = e.artifact ?? null;
+      if (e.type !== "promoted") continue;
+      artifact = e.artifact ?? null;
+      promotions.push({ epoch: e.epoch, trajectoryId: e.trajectoryId, score: e.score, over: e.previousScore, gain: relativeGain(spec.direction, e.score, e.previousScore), artifact, at: e.at });
+    }
+    const files = artifact ? diffTrees(this.store.files(run.programId, meta.seed.id), this.store.files(run.programId, artifact)) : new Map<string, Buffer | null>();
+    const seedPaths = new Set(artifact ? this.store.files(run.programId, meta.seed.id).keys() : []);
+    return {
+      run,
+      program: { id: meta.id, name: spec.name, objective: spec.objective, direction: spec.direction, unit: spec.unit ?? null, minImprovement: spec.minImprovement },
+      gain: promotions.length ? relativeGain(spec.direction, run.bestScore, run.startScore) : 0,
+      promotions,
+      artifact: artifact ? this.store.ref(run.programId, artifact) : null,
+      changes: [...files].map(([path, data]) => ({ path, change: data === null ? ("deleted" as const) : seedPaths.has(path) ? ("changed" as const) : ("added" as const) })).sort((a, b) => a.path.localeCompare(b.path)),
+    };
   }
 
   cascadeView(): CascadeView {

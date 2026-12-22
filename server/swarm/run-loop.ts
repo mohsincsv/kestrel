@@ -145,7 +145,7 @@ export class RunExecution {
     const { env } = this;
     try {
       await this.prepare();
-      env.emit({ type: "run-started", programId: env.programId, settings: env.settings, epoch: this.archive.epoch });
+      env.emit({ type: "run-started", programId: env.programId, settings: env.settings, epoch: this.archive.epoch, artifact: this.archive.head.artifact.id });
       env.save(this.detail());
       if (this.targetReached()) return this.finish("target-reached");
       for (let wave = 1; wave <= env.settings.waves; wave++) {

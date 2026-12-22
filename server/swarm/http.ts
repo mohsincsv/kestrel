@@ -27,7 +27,7 @@ export function swarmRouter(swarm: SwarmService): Router {
 
   router.get("/examples", handler((_req, res) => res.json({ examples: listExamples() })));
 
-  router.post("/programs", handler((req, res) => res.status(201).json({ program: swarm.createProgram(req.body?.path) })));
+  router.post("/programs", handler((req, res) => res.status(201).json({ program: swarm.createProgram(req.body?.path, { reuse: req.body?.reuse === true }) })));
 
   router.get("/programs/:id", handler((req, res) => res.json({ program: swarm.program(String(req.params.id)) })));
 
@@ -46,6 +46,8 @@ export function swarmRouter(swarm: SwarmService): Router {
   }));
 
   router.get("/runs/:id", handler((req, res) => res.json({ run: swarm.run(String(req.params.id)) })));
+
+  router.get("/runs/:id/report", handler((req, res) => res.json({ report: swarm.report(String(req.params.id)) })));
 
   router.post("/runs/:id/stop", handler(async (req, res) => res.json({ run: await swarm.stopRun(String(req.params.id)) })));
 
