@@ -1,5 +1,5 @@
 import type { Elite, FrontierState, RunDetail, Trajectory } from "../../../shared/swarm.js";
-import { epochLabel, fmtScore } from "./format.js";
+import { epochLabel, fmtScore } from "../../../shared/swarm-format.js";
 import { elbow, placeAngle, spotsFor, type SwarmGraph, type SwarmGraphLink, type SwarmGraphNode, type SwarmGraphStatus, type Vec3 } from "./swarm-graph-model.js";
 
 export const ISLAND_RADIUS = 4.4;

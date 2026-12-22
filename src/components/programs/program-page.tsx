@@ -6,7 +6,7 @@ import { useSwarm } from "../../store/swarm.js";
 import { usePoll } from "../channels/people.js";
 import { ArtifactBrowser } from "../notebooks/artifact-browser.js";
 import { RunTable } from "../runs/run-table.js";
-import { changeAgainstSeed, epochLabel, fmtChange, fmtMetrics, fmtScore, fmtScoreUnit } from "../swarm/format.js";
+import { changeAgainstSeed, epochLabel, fmtChange, fmtMetrics, fmtScore, fmtScoreUnit } from "../../../shared/swarm-format.js";
 import { Button } from "../ui/button.js";
 import { ScoreChart } from "../ui/charts.js";
 import { Icon } from "../ui/icon.js";

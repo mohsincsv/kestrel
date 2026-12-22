@@ -4,7 +4,7 @@ import type { ProgramSpec, RunSettings } from "../../../shared/swarm.js";
 import { swarmApi } from "../../lib/swarm-api.js";
 import { useApp } from "../../store/app.js";
 import { useSwarm } from "../../store/swarm.js";
-import { fmtUsd } from "../swarm/format.js";
+import { fmtUsd } from "../../../shared/swarm-format.js";
 import { Button } from "../ui/button.js";
 import { Field, INPUT } from "../ui/field.js";
 import { Dialog, DialogContent } from "../ui/primitives.js";

@@ -1,4 +1,4 @@
-import type { Direction, Metrics, RunStopReason, RunSummary, ScorePoint } from "../../../shared/swarm.js";
+import type { Direction, Metrics, RunStopReason, RunSummary, ScorePoint } from "./swarm.js";
 
 export const epochLabel = (epoch: number) => `v${epoch}`;
 

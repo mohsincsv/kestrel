@@ -6,13 +6,13 @@ import { cn } from "../../lib/utils.js";
 import { useApp } from "../../store/app.js";
 import { useSwarm } from "../../store/swarm.js";
 import { RunPill } from "../programs/program-card.js";
-import { epochLabel, fmtDuration, fmtScore, fmtUsd } from "../swarm/format.js";
+import { epochLabel, fmtDuration, fmtScore, fmtUsd } from "../../../shared/swarm-format.js";
 import { rungsPassed } from "../swarm/run-graph-model.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { Meter } from "../ui/meter.js";
 import { Loading, Notice, Page, PageHeading, Panel, Stat, StatStrip } from "../ui/page.js";
-import { describe, type EventTone, STRATEGY, workerLabel } from "./event-words.js";
+import { describe, type EventTone, STRATEGY, workerLabel } from "../../../shared/swarm-words.js";
 import { useRunLive } from "./use-run-live.js";
 
 const RunGraphStage = lazy(() => import("../swarm/run-graph-stage.js"));

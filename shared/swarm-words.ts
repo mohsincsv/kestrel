@@ -1,5 +1,5 @@
-import type { PromotionRejection, PruneReason, RunStopReason, Strategy, SubmissionRejection, SwarmEvent } from "../../../shared/swarm.js";
-import { epochLabel, fmtScore, fmtUsd } from "../swarm/format.js";
+import type { PromotionRejection, PruneReason, RunStopReason, Strategy, SubmissionRejection, SwarmEvent } from "./swarm.js";
+import { epochLabel, fmtScore, fmtUsd } from "./swarm-format.js";
 
 export type EventTone = "info" | "run" | "ok" | "warn" | "bad" | "frontier" | "quiet";
 

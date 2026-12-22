@@ -3,7 +3,7 @@ import { cn } from "../../lib/utils.js";
 import { useApp } from "../../store/app.js";
 import { useSwarm } from "../../store/swarm.js";
 import { RunPill } from "../programs/program-card.js";
-import { epochLabel, fmtUsd } from "../swarm/format.js";
+import { epochLabel, fmtUsd } from "../../../shared/swarm-format.js";
 import { Meter } from "../ui/meter.js";
 
 export function RunTable({ runs, names, showProgram = true }: { runs: RunSummary[]; names?: Map<string, string>; showProgram?: boolean }) {

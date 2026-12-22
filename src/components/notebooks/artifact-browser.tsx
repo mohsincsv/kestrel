@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FrontierState, ArtifactRef } from "../../../shared/swarm.js";
 import { type ArtifactView, swarmApi } from "../../lib/swarm-api.js";
 import { cn } from "../../lib/utils.js";
-import { epochLabel, fmtScore } from "../swarm/format.js";
+import { epochLabel, fmtScore } from "../../../shared/swarm-format.js";
 import { Icon } from "../ui/icon.js";
 import { Loading, Notice } from "../ui/page.js";
 
