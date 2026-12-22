@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ArtifactRef, CascadeConfig, CascadeView, FrontierState, ModelRef, ProgramDetail, PromotionProof, RunReport, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings } from "../../shared/swarm.js";
+import type { ArtifactRef, CascadeConfig, CascadeView, Ending, FrontierState, ModelRef, ProgramDetail, PromotionProof, RunReport, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings, Trajectory } from "../../shared/swarm.js";
 import type { ModelTier } from "../../shared/types.js";
 import { diffTrees } from "./change-set.js";
 import { type Clock, SystemClock } from "./clock.js";
@@ -404,7 +404,7 @@ export class SwarmService {
     return detail;
   }
 
-  /** What a run proved. Read from its event log, so a finished run reports the same thing whatever later runs did to the program. */
+  /** What a run proved. Read from its own record, so a finished run reports the same thing whatever later runs did to the program. */
   report(runId: string): RunReport {
     const run = this.runs().find((r) => r.id === runId);
     if (!run) throw new NotFoundError(`No run ${runId}`);
@@ -424,6 +424,7 @@ export class SwarmService {
       program: { id: meta.id, name: spec.name, objective: spec.objective, direction: spec.direction, unit: spec.unit ?? null, minImprovement: spec.minImprovement },
       gain: promotions.length ? relativeGain(spec.direction, run.bestScore, run.startScore) : 0,
       promotions,
+      endings: endingsOf(this.run(runId)),
       artifact: artifact ? this.store.ref(run.programId, artifact) : null,
       changes: [...files].map(([path, data]) => ({ path, change: data === null ? ("deleted" as const) : seedPaths.has(path) ? ("changed" as const) : ("added" as const) })).sort((a, b) => a.path.localeCompare(b.path)),
     };
@@ -487,3 +488,33 @@ const summaryOf = (d: RunSummary): RunSummary => ({
   ...(d.cost ? { cost: d.cost } : {}),
   ...(d.coverage ? { coverage: d.coverage } : {}),
 });
+
+/** How the workers that finished without a promotion ended, grouped, the commonest first. */
+function endingsOf(detail: RunDetail): Ending[] {
+  const groups = new Map<string, Ending>();
+  for (const t of detail.waves.flatMap((w) => w.trajectories)) {
+    const ended = endingOf(t);
+    if (!ended) continue;
+    const key = `${ended.reason} ${ended.rung}`;
+    const before = groups.get(key);
+    groups.set(key, { ...before, ...ended, count: (before?.count ?? 0) + 1 });
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count);
+}
+
+function endingOf(t: Trajectory): Omit<Ending, "count"> | null {
+  switch (t.status) {
+    case "failed":
+      return { reason: "no-answer", rung: null, note: t.error };
+    case "abandoned":
+      return { reason: t.reason, rung: null };
+    case "rejected":
+      return { reason: t.reason, rung: null };
+    case "pruned": {
+      const note = t.reason === "rung-failed" ? t.results.at(-1)?.note : undefined;
+      return { reason: t.reason, rung: t.rung, ...(note ? { note } : {}) };
+    }
+    default:
+      return null;
+  }
+}

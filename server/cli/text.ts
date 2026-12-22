@@ -1,6 +1,6 @@
 import { epochLabel, fmtDuration, fmtScore, fmtUsd } from "../../shared/swarm-format.js";
 import type { RunReport, SwarmEvent } from "../../shared/swarm.js";
-import { describe, STOP_REASON, workerLabel } from "../../shared/swarm-words.js";
+import { describe, endingText, STOP_REASON, workerLabel } from "../../shared/swarm-words.js";
 import type { ProgramCheck } from "../swarm/program-check.js";
 import type { Overview, StartedRun } from "./operations.js";
 
@@ -37,6 +37,7 @@ export function reportText(r: RunReport, savedTo?: string): string {
     lines.push(`  score   ${fmtScore(run.startScore)} to ${fmtScore(run.bestScore)}${unit}${better(r.gain)}`);
     for (const [i, p] of r.promotions.entries()) lines.push(`  ${i ? "       " : "proof  "} ${epochLabel(p.epoch)} read ${fmtScore(p.score)} beside the old head's ${fmtScore(p.over)}${better(p.gain)} (worker ${workerLabel(p.trajectoryId)})`);
   } else if (run.startEpoch) lines.push(`  score   nothing beat ${epochLabel(run.startEpoch)} at ${fmtScore(run.startScore)}${unit}`);
+  for (const [i, e] of r.endings.entries()) lines.push(`  ${i ? "       " : "others "} ${endingText(e)}`);
   if (r.changes.length) lines.push(`  files   ${r.changes.map((c) => `${c.change} ${c.path}`).join(", ")} (against the seed)`);
   const tried = run.coverage ? `, ${counted(run.coverage.tried, "candidate")} tried, ${run.coverage.verified} passed every rung` : "";
   lines.push(`  spent   ${fmtUsd(run.spendUsd)} in ${fmtDuration((run.endedAt ?? Date.now()) - run.startedAt)}, ${run.wavesRun} of ${counted(run.wavesPlanned, "wave")}${tried}`);
