@@ -198,6 +198,9 @@ export interface TrajectoryCost {
   promoteMs: number;
   /** The size of the parent text the worker was handed, once per attempt. */
   handoffBytes: number;
+  /** Times the worker scored its own copy on rung 0, and times it ran code of its own. Their time is part of `workMs`. */
+  checks: number;
+  probes: number;
   /** Model calls made for this trajectory, by its worker and its audit. */
   calls: number;
   inputTokens: number;
@@ -432,6 +435,8 @@ export type SwarmEvent = EventBase &
     | { type: "trajectory-leased"; trajectoryId: string; wave: number; island: number; token: number; attempt: number; expiresAt: number; parent: ArtifactRef; brief?: Brief }
     | { type: "lease-expired"; trajectoryId: string; token: number }
     | { type: "lease-reclaimed"; trajectoryId: string; token: number; attempt: number }
+    /** A worker scored its own copy on rung 0 before submitting. It decides nothing. */
+    | { type: "self-check"; trajectoryId: string; pass: boolean; score?: number }
     | { type: "trajectory-submitted"; trajectoryId: string; candidate: ArtifactRef; changedPaths: string[] }
     | { type: "submission-rejected"; trajectoryId: string; reason: SubmissionRejection }
     | { type: "rung-passed"; trajectoryId: string; rung: Rung; score?: number }

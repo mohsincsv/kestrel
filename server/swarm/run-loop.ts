@@ -11,6 +11,7 @@ import type { SandboxRunner } from "./sandbox.js";
 import { type Leased, SwarmScheduler } from "./scheduler.js";
 import { Semaphore } from "./semaphore.js";
 import { TabuMemory } from "./tabu-memory.js";
+import { WorkerTries } from "./tries.js";
 import { VerifierGate } from "./verifier-gate.js";
 import type { Auditor, Synthesizer, WorkerDriver } from "./workers.js";
 
@@ -248,8 +249,24 @@ export class RunExecution {
       box = env.sandboxes.create(parentFiles);
       const handoff = scheduler.handoff(t);
       this.costs.add(t.id, { handoffBytes: handoff.files.reduce((sum, f) => sum + (f.text === undefined ? 0 : f.bytes), 0) });
+      const renew = () => scheduler.renew(t.id, token) !== null;
+      const tries = new WorkerTries({
+        gate: this.gate,
+        box,
+        parent: t.parent,
+        parentFiles,
+        protectedPaths: env.spec.protectedPaths,
+        signal,
+        renew,
+        leaseMs: env.settings.leaseMs,
+        onCheck: (r) => {
+          this.costs.add(t.id, { checks: 1 });
+          env.emit({ type: "self-check", trajectoryId: t.id, ...r });
+        },
+        onProbe: () => this.costs.add(t.id, { probes: 1 }),
+      });
       await Promise.race([
-        env.worker.run({ runId: env.runId, handoff, sandbox: box, signal, renew: () => scheduler.renew(t.id, token) !== null }),
+        env.worker.run({ runId: env.runId, handoff, sandbox: box, tries, signal, renew }),
         this.hungWorker(signal),
       ]);
       if (signal.aborted) throw new Error(String(signal.reason?.message ?? "the lease was lost"));

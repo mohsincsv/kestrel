@@ -53,7 +53,7 @@ export class AgentWorker implements WorkerDriver {
     cascade.assertAffordable(ctx.runId, "explore", { inputBytes: Buffer.byteLength(prompt) + Buffer.byteLength(BRIEF) + TOOL_SCHEMA_BYTES, maxTokens: cascade.outputLimit() });
 
     const meter = new SessionMeter(cascade, ctx.runId, this.maxTurns, ctx.handoff.trajectoryId);
-    const access = { handoff, sandbox: ctx.sandbox, signal: ctx.signal, meter, renew: ctx.renew, changes: 0 };
+    const access = { handoff, sandbox: ctx.sandbox, tries: ctx.tries, signal: ctx.signal, meter, renew: ctx.renew, changes: 0 };
     const id = `traj-${handoff.trajectoryId}-${randomBytes(3).toString("hex")}`;
     mkdirSync(this.cwd, { recursive: true });
     const record: SessionRecord = { id, kind: "trajectory", agentId: "main", workspaceId: "swarm", cwd: this.cwd, tier: cascade.tierFor(ctx.runId, "explore"), createdAt: new Date().toISOString(), maxOutputTokens: cascade.outputLimit() };

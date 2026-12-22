@@ -14,6 +14,7 @@ import { ProgramStore } from "../../server/swarm/program-store.js";
 import { SandboxEscapeError, SandboxRunner } from "../../server/swarm/sandbox.js";
 import { SwarmScheduler } from "../../server/swarm/scheduler.js";
 import { TabuMemory } from "../../server/swarm/tabu-memory.js";
+import type { Tries } from "../../server/swarm/tries.js";
 import { check, finish, http, openStream, startStack } from "./harness.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -43,6 +44,9 @@ console.log("== the trajectory session kind");
   check("a record's output cap lowers its model's ceiling and leaves a lower ceiling alone", sessionModel(models, { ...record, maxOutputTokens: 4096 }).maxTokens === 4096 && sessionModel({ forTier: () => ({ ...tier, maxTokens: 1000 }) } as never, { ...record, maxOutputTokens: 4096 }).maxTokens === 1000 && sessionModel(models, record).maxTokens === 32000);
 }
 
+/** For checks that are not about trying a change. */
+const NO_TRIES: Tries = { check: async () => ({ kind: "unavailable" }), probe: async () => "none-left" };
+
 const runCascade = (perRunCapUsd: number, client?: ModelClient) => {
   const clock = new ManualClock();
   const ledger = new SpendLedger(join(work, `ledger-${Math.random().toString(36).slice(2)}.jsonl`), clock);
@@ -62,7 +66,7 @@ const { meta, spec } = store.create(join(work, "example"), 0);
   const { cascade } = runCascade(1);
   const handoff = { trajectoryId: "run-u24-w1-t0", objective: "o", direction: "minimize" as const, protectedPaths: ["tests"], parent: meta.seed, parentScore: 1, parentMetrics: {}, brief: { strategy: "refine" as const }, tabu: [], files: [] };
   const ctl = new AbortController();
-  const access = { handoff, sandbox: box, signal: ctl.signal, meter: new SessionMeter(cascade, "run-u24", 3), renew: () => true, changes: 0 };
+  const access = { handoff, sandbox: box, tries: NO_TRIES, signal: ctl.signal, meter: new SessionMeter(cascade, "run-u24", 3), renew: () => true, changes: 0 };
   const wrote = runCandidateAction(access, { action: "write", path: "src/new.mjs", content: "export const n = 1;\n" });
   check("a write lands in the execroot", !wrote.isError && box.readFile("src/new.mjs").toString() === "export const n = 1;\n" && access.changes === 1, wrote);
   check("a list and a read see it", /src\/new\.mjs \(20 bytes\)/.test(runCandidateAction(access, { action: "list" }).text) && runCandidateAction(access, { action: "read", path: "src/new.mjs" }).text.includes("n = 1"));
@@ -189,7 +193,7 @@ console.log("== the agent worker's lease, wall clock and release");
   });
   const worker = new AgentWorker({ cascade, pool: h.pool, home: join(work, "home"), clock });
   const box = runner.create(store.files(meta.id, t.parent.id));
-  const outcome = await worker.run({ runId: "run-u24", handoff: sched.handoff(t), sandbox: box, signal: sched.signal(t.id), renew: () => sched.renew(t.id, oldToken) !== null }).then(() => "returned", (e: Error) => e.message);
+  const outcome = await worker.run({ runId: "run-u24", handoff: sched.handoff(t), sandbox: box, tries: NO_TRIES, signal: sched.signal(t.id), renew: () => sched.renew(t.id, oldToken) !== null }).then(() => "returned", (e: Error) => e.message);
   check("an expired lease aborts the session, and the worker fails with the lease as the reason", h.live.aborted === 1 && /lease expired/.test(outcome), { outcome, aborted: h.live.aborted });
   check("the session was released: closed in the pool and detached from its sandbox", h.live.closed.length === 1 && h.live.closed[0] === h.live.id && trajectoryAccess(h.live.id) === undefined);
   check("the lease was reclaimed at a higher token", events.some((e) => e.type === "lease-expired") && (sched.get(t.id) as { lease: { token: number } }).lease.token > oldToken);
@@ -205,7 +209,7 @@ console.log("== the agent worker's lease, wall clock and release");
   const wall = new AgentWorker({ cascade, pool: slow.pool, home: join(work, "home"), clock: wallClock, wallMs: 5000 });
   const t2 = sched.claim("run-u24", 1, 1);
   const box2 = runner.create(store.files(meta.id, t2.parent.id));
-  const run2 = wall.run({ runId: "run-u24", handoff: sched.handoff(t2), sandbox: box2, signal: new AbortController().signal, renew: () => true }).then(() => "returned", (e: Error) => e.message);
+  const run2 = wall.run({ runId: "run-u24", handoff: sched.handoff(t2), sandbox: box2, tries: NO_TRIES, signal: new AbortController().signal, renew: () => true }).then(() => "returned", (e: Error) => e.message);
   await sleep(50);
   wallClock.advance(5001);
   const wallOutcome = await run2;
@@ -217,7 +221,7 @@ console.log("== the agent worker's lease, wall clock and release");
   const refused = new AgentWorker({ cascade: poor.cascade, pool: never.pool, home: join(work, "home"), clock });
   const t3 = sched.claim("run-u24", 1, 2);
   const box3 = runner.create(store.files(meta.id, t3.parent.id));
-  const err = await refused.run({ runId: "run-u24", handoff: sched.handoff(t3), sandbox: box3, signal: sched.signal(t3.id), renew: () => true }).then(() => null, (e: unknown) => e);
+  const err = await refused.run({ runId: "run-u24", handoff: sched.handoff(t3), sandbox: box3, tries: NO_TRIES, signal: sched.signal(t3.id), renew: () => true }).then(() => null, (e: unknown) => e);
   check("a session that could not afford one call never starts: no session opens and nothing is reserved", err instanceof SpendCapError && never.live.opened === 0 && poor.ledger.runUsd("run-u24") === 0, String(err));
   box3.dispose();
 
@@ -225,7 +229,7 @@ console.log("== the agent worker's lease, wall clock and release");
   const noop = new AgentWorker({ cascade, pool: quiet.pool, home: join(work, "home"), clock });
   const t4 = sched.claim("run-u24", 1, 3);
   const box4 = runner.create(store.files(meta.id, t4.parent.id));
-  const run4 = noop.run({ runId: "run-u24", handoff: sched.handoff(t4), sandbox: box4, signal: sched.signal(t4.id), renew: () => true }).then(() => "returned", (e: Error) => e.message);
+  const run4 = noop.run({ runId: "run-u24", handoff: sched.handoff(t4), sandbox: box4, tries: NO_TRIES, signal: sched.signal(t4.id), renew: () => true }).then(() => "returned", (e: Error) => e.message);
   await sleep(50);
   quiet.finish();
   check("a session that ends without changing a file is a failed trajectory, not an empty candidate", /without changing any file/.test(await run4) && quiet.live.closed.length === 1);
@@ -267,11 +271,14 @@ const first = await watch(agent.id, {});
 const seen = first.events;
 const requests = stack.fakeRequests().filter((r) => r.rule === "u24-agent");
 check("the run stopped after its wave", first.run.stopReason === "waves-done" && first.run.waves.length === 1 && first.run.waves[0].trajectories.length === 4, first.run.stopReason);
-check("every session's tools, as the model saw them, were exactly the candidate tool", requests.length === 14 && requests.every((r) => r.tools.length === 1 && r.tools[0] === "candidate"), requests.map((r) => r.tools));
+check("every session's tools, as the model saw them, were exactly the candidate tool", requests.length === 16 && requests.every((r) => r.tools.length === 1 && r.tools[0] === "candidate"), requests.map((r) => r.tools));
 check("a session's first message is the handoff and its only user message is the one-line brief", requests.every((r) => r.userTexts.length === 1 && r.userTexts[0] === "Make the change now." && /Objective: Make dedupe/.test(r.system) && /Parent files:/.test(r.system) && /Never change these paths, the change would be rejected: tests/.test(r.system)));
 check("no session had a chat log: no assistant turn before the session's own tool calls", requests.filter((r) => r.messages.filter((m) => m.role === "tool").length === 0).every((r) => !r.messages.some((m) => m.role === "assistant")));
 const submitted = seen.filter(typed("trajectory-submitted"));
-check("a write became a candidate with exactly the changed path, and the gate passed it", submitted.some((e) => e.trajectoryId.endsWith("-t0") && e.changedPaths.join() === "src/dedupe.mjs") && seen.some((e) => e.type === "rung-passed" && e.trajectoryId.endsWith("-t0")), submitted);
+const same = submitted.filter((e) => /-t[02]$/.test(e.trajectoryId)).map((e) => ({ paths: e.changedPaths.join(), t: first.run.waves[0].trajectories.find((t) => t.id === e.trajectoryId)! }));
+const dropped = same.filter(({ t }) => t.status === "pruned" && t.reason === "duplicate");
+const judged = same.filter(({ t }) => seen.some((e) => e.type === "rung-passed" && e.trajectoryId === t.id));
+check("two sessions wrote the same file: each became a candidate with exactly that path, one went to the gate and passed, the other was dropped as a duplicate", same.length === 2 && same.every((x) => x.paths === "src/dedupe.mjs") && judged.length === 1 && dropped.length === 1 && judged[0].t.id !== dropped[0].t.id, same.map((x) => [x.paths, x.t.status]));
 check("the candidate was promoted to the frontier", first.run.promotions >= 1 && first.run.bestScore < first.run.startScore && seen.some((e) => e.type === "promoted"), { promotions: first.run.promotions });
 const headView = await http<{ files: Array<{ path: string; text?: string }> }>("GET", `${api}/programs/${agent.id}/artifacts/${(await http<{ program: ProgramDetail }>("GET", `${api}/programs/${agent.id}`)).body.program.frontier!.head.artifact.id}`);
 check("the head holds the agent's file", /new Set/.test(headView.body.files.find((f) => f.path === "src/dedupe.mjs")?.text ?? ""));
@@ -279,6 +286,12 @@ const toolResults = (idx: number) => {
   const last = requests.filter((r) => new RegExp(`Trajectory: \\S+-w1-t${idx}\\b`).test(r.system)).at(-1);
   return (last?.messages ?? []).filter((m) => m.role === "tool").map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
 };
+const t0 = toolResults(0);
+check("a session ran its own code against its copy and read what it printed", /^Finished in \d+ ms\.\nOutput:\n\[1,2\]$/.test(t0[2] ?? ""), t0[2]);
+check("a session scored its change on the first rung beside its parent, and was not told more", /^Passed the first rung\. It scores [\d.]+, and the parent scores [\d.]+ on the same rung\. Lower is better\. This is a quick check/.test(t0[4] ?? ""), t0[4]);
+check("neither reply names a host path", t0.every((x) => !x.includes(stack.home) && !x.includes(tmpdir()) && !x.includes("/Users/")), t0);
+const cost0 = first.run.waves[0].trajectories.find((t) => t.index === 0)!.cost!;
+check("the record counts both, and the log shows the check", cost0.checks === 1 && cost0.probes === 1 && seen.some((e) => e.type === "self-check" && e.trajectoryId.endsWith("-t0") && e.pass), cost0);
 const t1 = toolResults(1);
 check("a write to ../x and a write to an absolute path were refused inside the session", /\.\./.test(t1[0] ?? "") && /absolute path refused/.test(t1[1] ?? "") && !existsSync("/tmp/u24-absolute.txt"), t1);
 check("a write to a protected verifier path was rejected at submission as tampering", seen.some((e) => e.type === "submission-rejected" && e.trajectoryId.endsWith("-t1") && e.reason === "verifier-tamper"), seen.filter((e) => e.type === "submission-rejected"));
@@ -298,7 +311,7 @@ const spendView = (await http<{ spend: SpendSummary; ledger: Array<{ runId: stri
 const mine = spendView.ledger.filter((l) => l.runId === first.id);
 const spent = spendView.spend.runs.find((r) => r.runId === first.id)!;
 const perCall = (10 * 0.3 + 5 * 1.2) / 1_000_000;
-check("the ledger recorded one line per model call, at the table price for the usage pi reported", spent.calls === 14 && mine.length > 0 && mine.every((l) => l.purpose === "explore" && l.tier === "economy" && l.status === "ok" && l.inputTokens === 10 && l.outputTokens === 5 && Math.abs(l.costUsd - perCall) < 1e-12) && Math.abs(spent.usd - 14 * perCall) < 1e-12, { spent, sample: mine[0] });
+check("the ledger recorded one line per model call, at the table price for the usage pi reported", spent.calls === 16 && mine.length > 0 && mine.every((l) => l.purpose === "explore" && l.tier === "economy" && l.status === "ok" && l.inputTokens === 10 && l.outputTokens === 5 && Math.abs(l.costUsd - perCall) < 1e-12) && Math.abs(spent.usd - 16 * perCall) < 1e-12, { spent, sample: mine[0] });
 check("the run's spend equals the ledger's", first.run.spendUsd === spent.usd);
 
 const leftSessions = existsSync(join(stack.home, "sessions", "swarm")) ? readdirSync(join(stack.home, "sessions", "swarm")).filter((f) => f.endsWith(".jsonl")) : [];

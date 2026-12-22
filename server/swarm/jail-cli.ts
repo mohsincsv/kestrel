@@ -33,6 +33,8 @@ export interface JailRequest {
   root: string;
   /** The only place the command may write, and its HOME and TMPDIR. Defaults to `root`. */
   scratch?: string;
+  /** Where the command starts, when that is not `scratch`. */
+  cwd?: string;
   /** Directories the command may neither read nor write. */
   deny: string[];
   /** The directories of the toolchain that runs the command. Defaults to the running Node and `python3`. */
@@ -240,7 +242,7 @@ export function jailCommand(kind: JailKind, req: JailRequest): { cmd: string; ar
     const hideHome = home ? ["--tmpfs", home, ...keep.flatMap((d) => ["--ro-bind", d, d])] : [];
     const hide = deny.flatMap((d) => ["--tmpfs", d]);
     const mounts = root === scratch ? ["--bind", root, root] : ["--ro-bind", root, root, "--bind", scratch, scratch];
-    jail = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...hideHome, ...mounts, ...hide, "--unshare-net", "--unshare-pid", "--unshare-ipc", "--new-session", "--die-with-parent", "--chdir", scratch, "--", ...argv];
+    jail = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...hideHome, ...mounts, ...hide, "--unshare-net", "--unshare-pid", "--unshare-ipc", "--new-session", "--die-with-parent", "--chdir", req.cwd ?? scratch, "--", ...argv];
   }
   const l = { ...DEFAULT_LIMITS, ...req.limits };
   const numbers = [l.fileMb * 1024, Math.ceil(l.cpuSeconds), l.openFiles, l.extraProcesses, l.memoryMb, l.diskMb].map(String);
