@@ -35,11 +35,11 @@ const DELETE_LINE = /^<<<<DELETE (.+)$/;
 const BLOCK_END = ">>>>";
 
 export const PATCH_FORMAT = [
-  "Reply with edit blocks and nothing else that matters. A file you write is replaced whole.",
-  "<<<<FILE path/relative/to/the/root",
+  "Reply with edit blocks and nothing else that matters. A file you write is replaced whole. Name a file exactly as it is listed below, with no folder added in front.",
+  "<<<<FILE {name of the file}",
   "the file's complete new content",
   ">>>>",
-  "<<<<DELETE path/relative/to/the/root",
+  "<<<<DELETE {name of the file}",
   "Text outside blocks is ignored.",
 ].join("\n");
 
