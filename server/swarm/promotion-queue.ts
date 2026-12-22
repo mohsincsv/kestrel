@@ -206,7 +206,7 @@ export class PromotionQueue {
     }
     try {
       const head = archive.promote(epoch, { artifact, score, over: headScore, metrics: Object.keys(metrics).length ? metrics : archive.head.metrics, island: w.island, parent: w.parent.id, runId, wave: w.wave });
-      emit({ type: "promoted", trajectoryId: w.trajectoryId, epoch: head.epoch, score, previousScore: headScore, ...(whole ? { whole: true as const } : {}) });
+      emit({ type: "promoted", trajectoryId: w.trajectoryId, epoch: head.epoch, score, previousScore: headScore, artifact: artifact.id, ...(whole ? { whole: true as const } : {}) });
       return { status: "promoted", epoch: head.epoch, score };
     } catch (err) {
       if (err instanceof StaleEpochError) return { status: "missed", reason: "stale-epoch", sound: false };

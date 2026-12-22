@@ -49,6 +49,7 @@ export interface Rule {
 }
 
 export const RULES: Rule[] = [
+  ...U32_RULES(),
   ...U22_RULES(),
   ...U24_RULES(),
   ...U4B_AFTER_TOOL_RULES(),
@@ -395,6 +396,12 @@ function U22_RULES(): Rule[] {
     },
     { name: "u22-swarm-synthesis", match: (r) => /#kestrel-swarm synthesis/.test(r.lastUserText), reply: () => ({ text: "No combination worth making." }) },
   ];
+}
+
+let raised = 0;
+/** U32 (the `kestrel` command): the numbers program, where every answer beats the one before it. */
+function U32_RULES(): Rule[] {
+  return [{ name: "u32-numbers", match: (r) => /#kestrel-swarm explore[\s\S]*Raise the total of a, b and c/.test(r.lastUserText), reply: () => ({ text: `<<<<FILE a.txt\n${++raised}\n>>>>` }) }];
 }
 
 /** U23 (workbench): the lead calls the swarm tool with the JSON arguments after the marker. */

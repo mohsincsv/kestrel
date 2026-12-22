@@ -395,6 +395,37 @@ export interface RunDetail extends RunSummary {
   evaluations: [number, number, number];
 }
 
+export interface FileChange {
+  path: string;
+  change: "added" | "changed" | "deleted";
+}
+
+/** One step of the head during a run, with the evidence for it. */
+export interface PromotionProof {
+  epoch: number;
+  trajectoryId: string;
+  /** The medians of the readings taken side by side before the promotion: the new head's, and the old head's. */
+  score: number;
+  over: number;
+  /** How much better, as a share of the old head's reading. */
+  gain: number;
+  artifact: string | null;
+  at: number;
+}
+
+/** What a run proved, for whoever has to act on it. */
+export interface RunReport {
+  run: RunSummary;
+  program: Pick<ProgramSummary, "id" | "name" | "objective" | "direction" | "unit"> & { minImprovement: number };
+  /** The head's score at the end of the run against its score at the start, as a share of the start. 0 when nothing was promoted. */
+  gain: number;
+  promotions: PromotionProof[];
+  /** The head when the run ended. Null for a run recorded before artifacts were kept in its events. */
+  artifact: ArtifactRef | null;
+  /** How that artifact differs from the program's seed, which is what there is to apply. */
+  changes: FileChange[];
+}
+
 /** Owner switches that loosen the engine's safety defaults. Every one is off until the owner turns it on. */
 export interface SwarmSettings {
   /** Lets runs start on a machine with no OS jail, where candidate code could read hidden files. */
@@ -444,7 +475,8 @@ interface EventBase {
 
 export type SwarmEvent = EventBase &
   (
-    | { type: "run-started"; programId: string; settings: RunSettings; epoch: number }
+    /** `artifact` here and on `promoted` is the head's id. Runs recorded before it was kept have none. */
+    | { type: "run-started"; programId: string; settings: RunSettings; epoch: number; artifact?: string }
     | { type: "wave-started"; wave: number; size: number; exploreTier: ModelTier }
     | { type: "trajectory-leased"; trajectoryId: string; wave: number; island: number; token: number; attempt: number; expiresAt: number; parent: ArtifactRef; brief?: Brief }
     | { type: "lease-expired"; trajectoryId: string; token: number }
@@ -460,7 +492,7 @@ export type SwarmEvent = EventBase &
     | { type: "queued"; trajectoryId: string; position: number }
     | { type: "merged"; trajectoryId: string; clean: boolean; conflicts: string[] }
     /** `whole` when the candidate replaced the head as it stood, because the version merged onto the head did not make it. */
-    | { type: "promoted"; trajectoryId: string; epoch: number; score: number; previousScore: number; whole?: true }
+    | { type: "promoted"; trajectoryId: string; epoch: number; score: number; previousScore: number; artifact?: string; whole?: true }
     | { type: "elite-kept"; trajectoryId: string; island: number; score: number }
     | { type: "promotion-rejected"; trajectoryId: string; reason: PromotionRejection }
     | { type: "synthesis"; trajectoryIds: string[]; outcome: "queued" | "empty" | "failed" | "skipped"; detail?: string }

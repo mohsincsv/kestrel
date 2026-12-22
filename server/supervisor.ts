@@ -1,22 +1,25 @@
 // kestrel-supervisor: one command that runs Kestrel. It starts every service in SERVICES,
 // restarts a crashed one inside a budget, writes rotating logs, runs the guardian and hosts the local model.
-// `pnpm start` runs it in production mode; `pnpm dev` adds `--dev` (tsx watch for the servers, plus Vite).
+// `pnpm start` runs it in production mode; `pnpm dev` adds `--dev` (tsx watch for the servers, plus Vite). The `kestrel` command starts
+// it with `--engine` when the workbench is closed: the swarm engine alone, which ends when it has been idle for a while.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createConnection } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KESTREL_HOME } from "./engine/crew.js";
+import { ENGINE_NOT_NEEDED } from "./engine-exit.js";
 import { killGroup, processTag, startGuardian, stopGroup } from "./guardian.js";
 import { followModelsFile, modelCommand, type ModelHost } from "./model-host.js";
 import { RotatingLog } from "./rotating-log.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEV = process.argv.includes("--dev");
+const ENGINE_ONLY = process.argv.includes("--engine");
 const LOGS = join(KESTREL_HOME, "logs");
 const envNumber = (name: string, fallback: number) => Number(process.env[name]) || fallback;
 
-type ServiceName = "api" | "bridge" | "web";
+type ServiceName = "api" | "bridge" | "web" | "engine";
 
 interface ServiceSpec {
   name: ServiceName;
@@ -39,7 +42,16 @@ function serverArgs(entry: string): string[] {
   return DEV ? [TSX_CLI, "watch", "--clear-screen=false", file] : ["--import", "tsx", file];
 }
 
-const SERVICES: ServiceSpec[] = [
+const ENGINE: ServiceSpec = {
+  name: "engine",
+  args: serverArgs("server/swarm/engine-main.ts"),
+  env: { NODE_ENV: "production" },
+  port: BRIDGE_PORT,
+  healthUrl: `http://127.0.0.1:${BRIDGE_PORT}/api/health`,
+  readyTimeoutMs: 30_000,
+};
+
+const WORKBENCH: ServiceSpec[] = [
   {
     name: "api",
     args: serverArgs("server/index.ts"),
@@ -115,6 +127,14 @@ function shout(line: string): void {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const processAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 const describeExit = (code: number | null, signal: NodeJS.Signals | null) => (signal ? `signal ${signal}` : `code ${code}`);
 
 function portOpen(port: number): Promise<boolean> {
@@ -184,6 +204,7 @@ function onExit(svc: Service, child: ChildProcess, code: number | null, signal: 
   const { phase, spec } = svc;
   if ((phase.name !== "starting" && phase.name !== "healthy") || phase.child !== child || shuttingDown) return;
   if (child.pid) void stopGroup(child.pid, STOP_GRACE_MS);
+  if (ENGINE_ONLY && code === ENGINE_NOT_NEEDED) return void shutdown("the engine is not needed");
   const decision = decideRestart(svc.restarts, Date.now(), POLICY);
   svc.restarts = decision.restarts;
   if (decision.action === "give-up") {
@@ -192,6 +213,7 @@ function onExit(svc: Service, child: ChildProcess, code: number | null, signal: 
       `${spec.name} GAVE UP: it exited (${describeExit(code, signal)}) after ${POLICY.budget} restarts in the last ${POLICY.windowMs / 60_000} minutes. ` +
         `It stays down until Kestrel is restarted. Its log: ${svc.log.file}`,
     );
+    if (ENGINE_ONLY) void shutdown("the engine cannot run", 1);
     return;
   }
   note(
@@ -207,7 +229,7 @@ async function stopService(svc: Service): Promise<void> {
   if ((phase.name === "starting" || phase.name === "healthy") && phase.child.pid) await stopGroup(phase.child.pid, STOP_GRACE_MS);
 }
 
-const services: Service[] = SERVICES.map((spec) => ({ spec, phase: { name: "stopped" }, restarts: [], log: new RotatingLog(join(LOGS, `${spec.name}.log`)) }));
+const services: Service[] = (ENGINE_ONLY ? [ENGINE] : WORKBENCH).map((spec) => ({ spec, phase: { name: "stopped" }, restarts: [], log: new RotatingLog(join(LOGS, `${spec.name}.log`)) }));
 let stopGuardian: () => void = () => {};
 let modelHost: ModelHost = { listening: false, stop: async () => {} };
 
@@ -231,10 +253,35 @@ process.on("uncaughtException", (err) => {
   void shutdown("crash", 1);
 });
 
-note(`Kestrel ${DEV ? "dev" : "production"} supervisor (pid ${process.pid}); logs in ${LOGS}`);
-if (!DEV && !existsSync(join(ROOT, "dist", "web", "index.html"))) note("dist/web is missing, so kestrel-api serves no UI; run `pnpm build` first");
+note(`Kestrel ${DEV ? "dev" : ENGINE_ONLY ? "engine" : "production"} supervisor (pid ${process.pid}); logs in ${LOGS}`);
+if (!DEV && !ENGINE_ONLY && !existsSync(join(ROOT, "dist", "web", "index.html"))) note("dist/web is missing, so kestrel-api serves no UI; run `pnpm build` first");
 
 stopGuardian = await startGuardian({ intervalMs: envNumber("KESTREL_GUARDIAN_INTERVAL_MS", 60_000), log: note });
+
+/** An engine the command line left running gives up the port, unless it has a run going. Returns why it stays. */
+async function takeOverEngine(): Promise<string | null> {
+  const url = `http://127.0.0.1:${BRIDGE_PORT}`;
+  try {
+    const health = (await (await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1_000) })).json()) as { role?: string; home?: string; supervisor?: number };
+    if (health.role !== "engine" || health.home !== KESTREL_HOME) return null;
+    const res = await fetch(`${url}/api/engine/leave`, { method: "POST", signal: AbortSignal.timeout(2_000) });
+    if (res.status === 409) return ((await res.json()) as { error: string }).error;
+    for (const until = Date.now() + 10_000; Date.now() < until && health.supervisor && processAlive(health.supervisor); ) await sleep(100);
+    note("took over from the engine the command line had started");
+  } catch {
+    // whatever holds the port is not an engine of ours; the check below names the port
+  }
+  return null;
+}
+
+if (!ENGINE_ONLY && (await portOpen(BRIDGE_PORT))) {
+  const busy = await takeOverEngine();
+  if (busy) {
+    shout(`a run started from the command line has the engine: ${busy}. Wait for it, or end it with \`kestrel stop <run>\`, then start again.`);
+    stopGuardian();
+    process.exit(1);
+  }
+}
 
 const taken: string[] = [];
 for (const { spec } of services) if (await portOpen(spec.port)) taken.push(`${spec.name} (${spec.port})`);

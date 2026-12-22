@@ -22,6 +22,7 @@ owner ── browser window ── kestrel-api (127.0.0.1:4177) ──proxy─�
 |---|---|---|
 | kestrel-supervisor | `server/supervisor.ts` | Starts both services, restarts a crashed one within a budget, rotates logs, runs the guardian, hosts the on-demand local model. `pnpm start` / `pnpm dev`. |
 | kestrel-api | `server/index.ts` | Serves the UI and the REST API (workspaces, channels, conversations, issues, documents, triggers) over SQLite, and proxies agent and swarm routes to the bridge. |
+| kestrel-engine | `server/swarm/engine-main.ts` | The swarm engine alone, on the bridge's port, while the workbench is closed. The [`kestrel` command](command-line.md) starts it through the supervisor (`--engine`). It leaves after ten idle minutes, or when the workbench starts and it has no run going. |
 | kestrel-bridge | `server/bridge/main.ts` | Owns everything that runs: agent sessions on pi, the crew, triggers, Python kernels, providers and models, and the swarm engine under `/api/swarm`. |
 
 Both servers bind to 127.0.0.1, and `server/loopback-guard.ts` refuses requests with a foreign Host header or a
@@ -37,7 +38,7 @@ cross-site write, so a web page the owner visits cannot drive agents that run co
 | `server/api/` | REST routes and SQLite for channels, conversations, issues, deliveries, documents and triggers. Workspaces are in `server/workspaces.ts`. |
 | `server/kernel/` | The Python kernel each agent session can start. |
 | `server/claude-bridge.ts` | Chats that run on the official Claude Code CLI under the owner's own login. |
-| `shared/` | Types shared by server and UI. `swarm.ts` is the engine's data model; read it next to the engine doc. |
+| `shared/` | Types shared by server and UI, and the words and number formats for a run that the UI and the command line share (`swarm-words.ts`, `swarm-format.ts`). `swarm.ts` is the engine's data model; read it next to the engine doc. |
 | `src/components/<surface>/` | One folder per workbench surface: `programs`, `runs`, `gates`, `notebooks`, `feed`, `budget`, plus `swarm` (graph stage and monitor), `chat`, `channels`, `docs`, `agents`, `settings`, `shell`, `ui`. |
 | `src/store/`, `src/lib/` | Client state and API clients; `src/lib/swarm-api.ts` is the engine's client. |
 | `src/styles/` | Design tokens and the `k-` utilities every surface is built from. |
@@ -110,5 +111,6 @@ failing to boot.
 | u28 | Briefs: no two workers side by side are asked for the same thing |
 | u29 | What a worker can try on its own copy before it submits, and what its code cannot reach |
 | u30 | A wave spread over several models, each reserved and charged at its own price |
+| u32 | The rest of the `kestrel` command: the engine on its own, a run that outlives its command, reports, and taking turns with the workbench |
 | u31 | `kestrel check`: the dry run of a program, and what it says about a verifier that is unsound |
 | u23 | The six workbench surfaces |

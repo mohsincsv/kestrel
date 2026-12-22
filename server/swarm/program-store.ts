@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, chmodSync, closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import type { ArtifactRef, FrontierState, ProgramSpec, RunDetail, SwarmEvent } from "../../shared/swarm.js";
 import { artifactPathProblem, foldCollision } from "./paths.js";
 import { parseProgramSpec, slugify } from "./spec.js";
@@ -124,6 +124,20 @@ export function readTree(root: string, skip: ReadonlySet<string> = new Set()): F
   return files;
 }
 
+/** What a folder holds: every path with its content, a link by where it points. A folder that is missing and an empty one are the same. */
+function treeDigest(root: string): string {
+  const h = createHash("sha256");
+  const walk = (dir: string, prefix: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path, `${prefix}${entry.name}/`);
+      else h.update(`${prefix}${entry.name}\0${entry.isSymbolicLink() ? `link ${resolve(dir, readlinkSync(path))}` : entry.isFile() ? hashContent(readFileSync(path)) : "special"}\n`);
+    }
+  };
+  if (existsSync(root)) walk(root, "");
+  return h.digest("hex");
+}
+
 export function writeTree(root: string, files: FileMap): void {
   for (const [rel, data] of files) {
     const target = join(root, rel);
@@ -243,6 +257,21 @@ export class ProgramStore {
 
   spec(id: string): ProgramSpec {
     return parseProgramSpec(readJson(this.paths(id).specFile));
+  }
+
+  /** The newest program made from a folder with exactly these files, so running the same folder again carries on from its frontier. */
+  findSame(source: string): string | null {
+    const wanted = JSON.stringify(readJson(join(source, "program.json")));
+    const same = this.ids().filter((id) => {
+      const { dir, specFile } = this.paths(id);
+      try {
+        return JSON.stringify(readJson(specFile)) === wanted && ["seed", "verifier", "holdout"].every((part) => treeDigest(join(source, part)) === treeDigest(join(dir, part)));
+      } catch (err) {
+        console.error(`[swarm] program ${id} could not be compared: ${err instanceof Error ? err.message : String(err)}`);
+        return false;
+      }
+    });
+    return same.sort((a, b) => this.meta(b).createdAt - this.meta(a).createdAt)[0] ?? null;
   }
 
   /** Copies a program folder (program.json, seed/, verifier/, optional holdout/) into the store. */

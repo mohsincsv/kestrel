@@ -7,7 +7,7 @@ ln -s "$(pwd)/bin/kestrel.mjs" ~/.local/bin/kestrel
 kestrel             # lists the commands
 ```
 
-Results go to stdout and progress goes to stderr, so `--json` output can be piped. The exit code is 0 when the command did its job, 1 when the answer is no or something failed, and 2 when the command itself was wrong.
+Results go to stdout and progress goes to stderr, so `--json` output can be piped. The exit code is 0 when the command did its job, 1 when the answer is no or something failed, 2 when the command itself was wrong, and 3 when a run is still going.
 
 ## Check a program
 
@@ -28,3 +28,48 @@ A swarm optimizes whatever the verifier measures, so a weak verifier is the usua
 Problems make it exit 1. Warnings do not. It works in a temporary folder and never opens Kestrel's home.
 
 `check` runs the folder's rung scripts as you, outside the jail, as a run does. Only the candidate's code is jailed. Read the scripts of a program you did not write before you check it.
+
+## Run it
+
+```
+kestrel run <folder|program> [--waves n] [--wave-size n] [--concurrency n] [--cap usd] [--detach] [--json]
+kestrel wait <run> [--timeout seconds] [--json]
+kestrel stop <run>
+```
+
+`run` follows the run and ends with what it proved. The run belongs to the engine and not to your terminal, so it goes on when the command is interrupted or its shell times out; `wait` picks it up again. `--detach` returns as soon as the run has started.
+
+- **The same folder carries on.** A folder Kestrel has seen before, unchanged, is the same program, and a new run starts from the best version so far. Change any file in it and it is a new program, because scores from another verifier do not compare. `run` also takes a program's id.
+- **Your caps hold.** `--cap` lowers the most a run may spend. It cannot raise the limits set in the workbench under Models and budget, which are $2 a run and $10 a day until you change them.
+- **Your files are left alone.** Kestrel copies the folder and works on its copy.
+
+## Read the result
+
+```
+kestrel result <run> [--out folder] [--json]
+```
+
+```
+run-4e7c48d6 on Numbers: every planned wave ran
+  score   10 to 20, 100% better
+  proof   v4 read 18 beside the old head's 10, 80% better (worker 1.2)
+          v6 read 20 beside the old head's 18, 11.1% better (worker 2.2)
+  files   changed a.txt (against the seed)
+  spent   $0.0004 in 1 s, 2 of 2 waves, 4 candidates tried, 4 passed every rung
+```
+
+Each line of proof is two medians of three readings, taken in turns on the new version and the one it replaced. `--out` writes the best version to a new or empty folder, and you copy what you want from there.
+
+## See what is set up
+
+```
+kestrel status [--json]
+```
+
+It shows the jail, the model behind each job, today's spend against the caps, the programs and the latest runs. A run is refused when no connected provider offers the model it would explore on. Connect providers in the workbench under Settings, Providers.
+
+## Where the engine runs
+
+With the workbench open, the command uses its engine, and the run shows up there as it goes. With the workbench closed, the first command starts the engine on its own in the background. That engine has no agents, triggers or channels, so only a run you start can spend money. It leaves after ten idle minutes. Its log is `~/.kestrel/logs/engine.log`.
+
+The workbench takes the place of an idle engine when it starts. It does not start while the engine has a run going, and says which run to wait for or stop.

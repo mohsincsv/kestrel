@@ -179,7 +179,7 @@ process.on("unhandledRejection", (reason) => {
 app.use("/api/swarm", swarmRouter(swarm));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, role: "bridge", port: PORT });
+  res.json({ ok: true, role: "bridge", port: PORT, home: KESTREL_HOME });
 });
 
 app.get("/api/workspaces/:id/chats", (req, res) => {

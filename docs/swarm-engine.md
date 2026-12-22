@@ -45,6 +45,7 @@ Read this page, then `shared/swarm.ts` (every data shape), then the module you c
 | `index.ts` | `SwarmService`: programs, runs, stop reasons, interrupted-run recovery, the event stream. |
 | `program-check.ts` | The dry run behind `kestrel check`: what a program's own verifier says about the unchanged seed and an empty candidate. |
 | `http.ts` | The router the bridge mounts at `/api/swarm`. |
+| `engine-main.ts` | The engine as a process of its own, for runs started from the [command line](command-line.md) while the workbench is closed. |
 | `bridge-client.ts` | Connects the cascade to the bridge's model tiers, so any connected provider works. |
 
 ## Invariants
@@ -229,16 +230,17 @@ Two smaller limits. Removing a run's directories opens each directory without fo
 
 ## HTTP
 
-Mounted by the bridge at `/api/swarm` and proxied by `kestrel-api`.
+Mounted by the bridge at `/api/swarm` and proxied by `kestrel-api`. With the workbench closed, the engine on its own (`engine-main.ts`) answers the same routes on the bridge's port.
 
 | Route | Does |
 |---|---|
-| `GET /programs`, `POST /programs {path}` | List programs, create one from a folder. |
+| `GET /programs`, `POST /programs {path, reuse?}` | List programs, create one from a folder. With `reuse`, a folder that is already a program, file for file, gives back that program and its frontier. |
 | `GET /examples` | The programs bundled in `examples/programs/`, each with the absolute path to create it from. |
 | `GET /programs/:id` | Spec, frontier and runs. |
 | `GET /programs/:id/artifacts/:artifactId` | An artifact's files and text. |
 | `POST /programs/:id/runs {settings?, workspaceId?}` | Start a run. One run per program at a time. With a `workspaceId`, the run's start, each promotion and its stop are posted to that workspace's #general. |
 | `GET /runs`, `GET /runs/:id` | Run summaries and a run's waves, queue and tabu. |
+| `GET /runs/:id/report` | What a run proved: each promotion with its two readings, the head it ended on, and how that differs from the seed. Read from the run's own events, so later runs do not change it. |
 | `POST /runs/:id/stop` | Stop a run. |
 | `GET /runs/:id/events` | Server-sent events with replay. `Last-Event-ID` or `?after=` resumes. Ends when the run stops. |
 | `GET /cascade`, `PUT /cascade {config}` | Routing rules, tier to model mapping, spend against the caps, the jail in use and the settings. |
@@ -256,6 +258,7 @@ The lead agent has a `swarm` tool (`server/bridge/extensions/swarm.ts`) to list 
 
 - Worker concurrency and spend are bounded. The agent worker can try its change, but only on rung 0 and with code that is a single process and cannot start others, so it cannot run a build or a test runner that forks. The patch worker makes one completion and tries nothing. An agent session's request body bound is only as tight as the byte count, so a session reserves several times what it will probably spend, and spend settles at pi's reported usage.
 - Child-process time limits use real time even when tests move the engine's clock.
+- The memory limit counts resident memory. On a machine that is already swapping, what macOS has compressed or moved out for a command is not counted, so a command can hold more than its limit there.
 - Tabu memory belongs to a run. The frontier, islands and artifacts persist across runs, and no artifact is ever deleted.
 - The price table must be at or above the provider's real prices. The ledger reserves from it, and a call that bills more than it reserved is recorded, flagged and ends the run's model calls, after the money is spent.
 - A process that starts in a new session after its parent has gone can outlive a command. The engine kills what it can see in the process tree at the limit, and the guardian reaps tagged orphans.
