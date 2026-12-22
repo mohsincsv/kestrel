@@ -50,7 +50,7 @@ function EventLog({ events, startedAt }: { events: SwarmEvent[]; startedAt: numb
             <li key={e.seq} data-event-type={e.type} className="grid grid-cols-[3.2rem_0.75rem_1fr] items-baseline gap-x-2 py-1">
               <span className="k-num text-micro text-muted-foreground">{fmtDuration(e.at - startedAt)}</span>
               <span className={cn("size-1.5 translate-y-[-1px] self-center rounded-full", TONE_DOT[tone])} />
-              <span className={cn("text-note leading-[18px]", tone === "quiet" ? "text-muted-foreground" : tone === "frontier" ? "font-medium text-frontier-ink" : "text-foreground/90")}>{text}</span>
+              <span className={cn("min-w-0 text-note leading-[18px] [overflow-wrap:anywhere]", tone === "quiet" ? "text-muted-foreground" : tone === "frontier" ? "font-medium text-frontier-ink" : "text-foreground/90")}>{text}</span>
             </li>
           );
         })}
