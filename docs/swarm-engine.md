@@ -43,6 +43,7 @@ Read this page, then `shared/swarm.ts` (every data shape), then the module you c
 | `cost-book.ts` | Where each trajectory's time went, joined with the ledger's tokens and money. |
 | `run-loop.ts` | One run's wave loop. |
 | `index.ts` | `SwarmService`: programs, runs, stop reasons, interrupted-run recovery, the event stream. |
+| `program-check.ts` | The dry run behind `kestrel check`: what a program's own verifier says about the unchanged seed and an empty candidate. |
 | `http.ts` | The router the bridge mounts at `/api/swarm`. |
 | `bridge-client.ts` | Connects the cascade to the bridge's model tiers, so any connected provider works. |
 
@@ -122,7 +123,7 @@ The brief is on the trajectory's record, so a finished run shows which strategie
 
 ## Writing a program
 
-A program folder holds `program.json`, `seed/`, `verifier/` and, optionally, `holdout/`. `examples/programs/faster-dedupe/` is a complete one: make a JavaScript function faster without changing what it returns.
+A program folder holds `program.json`, `seed/`, `verifier/` and, optionally, `holdout/`. `examples/programs/faster-dedupe/` is a complete one: make a JavaScript function faster without changing what it returns. Before you spend money on a program of your own, run [`kestrel check`](command-line.md) on it.
 
 ```json
 {

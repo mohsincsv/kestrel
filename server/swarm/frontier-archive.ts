@@ -32,6 +32,10 @@ export interface PromotionInput {
 
 export const isBetter = (direction: Direction, a: number, b: number): boolean => (direction === "maximize" ? a > b : a < b);
 
+/** How much better `score` is than `reference`, as a share of the reference. Below zero when it is worse. */
+export const relativeGain = (direction: Direction, score: number, reference: number): number =>
+  score === reference ? 0 : ((direction === "maximize" ? 1 : -1) * (score - reference)) / Math.abs(reference);
+
 /** The cell a metrics vector falls in, or undefined when a niche metric is missing. */
 export function nicheKey(niches: readonly NicheSpec[], metrics: Metrics): string | undefined {
   if (!niches.length) return undefined;

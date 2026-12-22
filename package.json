@@ -8,7 +8,11 @@
     "node": ">=22.18"
   },
   "type": "module",
+  "bin": {
+    "kestrel": "bin/kestrel.mjs"
+  },
   "scripts": {
+    "kestrel": "node bin/kestrel.mjs",
     "dev": "node --import tsx server/supervisor.ts --dev",
     "build": "vite build && tsc --noEmit",
     "start": "node --import tsx server/supervisor.ts",
