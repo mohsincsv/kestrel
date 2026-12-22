@@ -312,10 +312,10 @@ export class SwarmService {
     if (this.summarize(programId).activeRunId) throw new ConflictError("this program already has a run going; stop it first");
     if (this.cascadeConfig.problem) throw new ConflictError(`the cascade config could not be read, so the spend caps are unknown: ${this.cascadeConfig.problem}`);
     const config = this.cascadeConfig.get();
-    const missing = this.notOffered(config);
+    const missing = this.notOffered(config.explorers);
     if (missing.length) throw new ConflictError(`no connected provider offers ${missing.join(" or ")}. Connect it, or take it off the explore models in Models and budget.`);
     const explore = this.deps.tiers?.()[config.rules.explore];
-    if (explore && this.deps.offers?.(explore) === false) throw new ConflictError(`the ${config.rules.explore} tier explores on ${modelName(explore)}, and no connected provider offers it. Connect one in the workbench under Settings, Providers, or give the tier another model.`);
+    if (explore && this.notOffered([explore]).length) throw new ConflictError(`the ${config.rules.explore} tier explores on ${modelName(explore)}, and no connected provider offers it. Connect one in the workbench under Settings, Providers, or give the tier another model.`);
     if (this.jailKind === "none" && !this.settings.get().allowUnjailed) throw new ConflictError("this machine has no OS jail, so candidate code could read the verifier's hidden files. Turn on allowUnjailed in the swarm settings to run anyway.");
     const { problem } = this.frontierOf(programId);
     if (problem) throw new ConflictError(`the program's frontier cannot be read, so a run would start over and overwrite it: ${problem}`);
@@ -456,7 +456,8 @@ export class SwarmService {
   cascadeView(): CascadeView {
     const recent = this.runs().slice(0, 20).map((r) => r.id);
     const config = this.cascadeConfig.get();
-    return { config, tiers: this.deps.tiers?.() ?? null, spend: this.ledger.summary((id) => this.cascade.capFor(id), config.dailyCapUsd, recent), jail: this.jailKind, settings: this.settings.get(), ledger: this.ledger.recent(12), problem: this.cascadeConfig.problem };
+    const tiers = this.deps.tiers?.() ?? null;
+    return { config, tiers, missing: this.notOffered([...(tiers ? [tiers[config.rules.explore]] : []), ...config.explorers]), spend: this.ledger.summary((id) => this.cascade.capFor(id), config.dailyCapUsd, recent), jail: this.jailKind, settings: this.settings.get(), ledger: this.ledger.recent(12), problem: this.cascadeConfig.problem };
   }
 
   setSettings(raw: unknown): SwarmSettings {
@@ -468,14 +469,14 @@ export class SwarmService {
     }
   }
 
-  /** The extra explore models no connected provider can answer for. */
-  private notOffered(config: CascadeConfig): string[] {
-    return config.explorers.filter((e) => this.deps.offers?.(e) === false).map(modelName);
+  /** Those of `models` that no connected provider can answer for. */
+  private notOffered(models: ModelRef[]): string[] {
+    return models.filter((e) => this.deps.offers?.(e) === false).map(modelName);
   }
 
   setCascade(raw: unknown): CascadeConfig {
     try {
-      const missing = this.notOffered(parseCascadeConfig(raw));
+      const missing = this.notOffered(parseCascadeConfig(raw).explorers);
       if (missing.length) throw new SpecError(missing.map((name) => `no connected provider offers ${name}`));
       return this.cascadeConfig.set(raw);
     } catch (err) {

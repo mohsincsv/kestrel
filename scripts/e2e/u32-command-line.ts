@@ -106,6 +106,8 @@ cpSync(join(work, "numbers"), join(work, "offline"), { recursive: true });
 const [offline, unknown, noRun, badCap] = [await kestrel(["run", "offline"]), await kestrel(["run", "nowhere"]), await kestrel(["result", "run-00000000"]), await kestrel(["run", "numbers", "--cap", "free"])];
 check("a run is refused before it starts when no connected provider offers its model", offline.code === 1 && /economy tier explores on anthropic\/claude-haiku-5-5, and no connected provider offers it/.test(offline.err), offline);
 check("an unknown program, an unknown run and a bad flag each say what is wrong", unknown.code === 1 && /neither a folder with a program\.json nor a program/.test(unknown.err) && noRun.code === 1 && /No run run-00000000/.test(noRun.err) && badCap.code === 2 && /--cap must be a number above zero/.test(badCap.err), { unknown, noRun, badCap });
+const unready = await kestrel(["status"]);
+check("status names a model no connected provider offers", unready.code === 0 && /not connected: .*claude-haiku-5-5.*runs are refused/.test(unready.out), unready);
 const elsewhere = await kestrel(["status"], { KESTREL_HOME: join(tmp, "other-home"), KESTREL_MODELS_FILE: join(home, "models.json") });
 check("an engine that works in another home is never used by mistake", elsewhere.code === 1 && /works in .*home, not in .*other-home/.test(elsewhere.err), elsewhere);
 

@@ -96,7 +96,7 @@ run-071c8c5e on Full: every planned wave ran
 kestrel status [--json]
 ```
 
-It shows the jail, the model behind each job, today's spend against the caps, the programs and the latest runs. A run is refused when no connected provider offers the model it would explore on. Connect providers in the workbench under Settings, Providers.
+It shows the jail, the model behind each job, today's spend against the caps, the programs and the latest runs. A run is refused when no connected provider offers a model it would explore on, and `status` says `not connected` with its name. Connect providers in the workbench under Settings, Providers.
 
 ## From a coding agent
 
