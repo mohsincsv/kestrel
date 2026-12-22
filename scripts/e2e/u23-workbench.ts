@@ -109,6 +109,11 @@ try {
   check("Stop run is gone once the run has stopped", (await page.getByRole("button", { name: "Stop run" }).count()) === 0);
   await page.locator('[data-swarm-node^="traj:"]').first().click();
   check("clicking a trajectory shows its rung results", await visible(page.locator("[data-trajectory-panel]")));
+  const brief = page.locator("[data-trajectory-panel] [data-brief]");
+  check("and what that worker was asked to do", (await visible(brief)) && /approach|work away|assumption/.test(await textOf(brief)), await textOf(brief));
+  await page.locator("[data-trajectory-panel]").screenshot({ path: join(SHOTS, "u23-worker-panel.png") });
+  const log = page.locator("[data-event-log]");
+  check("a long verifier note wraps inside the event log", await log.evaluate((el: { scrollWidth: number; clientWidth: number }) => el.scrollWidth <= el.clientWidth + 1));
   await shot("u23-run-done.png");
 
   await open("Programs");
