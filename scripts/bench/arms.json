@@ -1,0 +1,6 @@
+[
+  { "name": "One worker a wave", "run": { "waveSize": 1, "concurrency": 1 } },
+  { "name": "Four a wave", "run": { "waveSize": 4, "concurrency": 2 } },
+  { "name": "Four a wave, refine only", "run": { "waveSize": 4, "concurrency": 2 }, "program": { "strategies": ["refine"] } },
+  { "name": "Eight a wave", "run": { "waveSize": 8, "concurrency": 2 } }
+]

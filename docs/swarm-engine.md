@@ -252,6 +252,22 @@ Mounted by the bridge at `/api/swarm` and proxied by `kestrel-api`. With the wor
 
 The lead agent has a `swarm` tool (`server/bridge/extensions/swarm.ts`) to list programs, read a frontier, list runs, start a run and stop one. A run it starts carries the chat's workspace, so the owner sees its milestones in #general. `milestones.ts` turns three events into one plain line each (run started, promoted to a new epoch, run stopped with its reason and spend), and the bridge posts them through `POST /api/workspaces/:id/feed-notes` on `kestrel-api`. That route writes the line as the lead and wakes no agent, so a long run does not buy a model call per milestone. A failed post is logged and dropped.
 
+## Comparing shapes
+
+Whether a swarm helps, and which shape of it, depends on the problem. `scripts/bench/compare.ts` measures it: every arm runs the same program from the same seed with the same cap, several times.
+
+```
+node_modules/.bin/tsx scripts/bench/compare.ts <program folder> --out <new folder> --cap 0.25 --repeats 5 --spend 5
+```
+
+- **It asks first.** It will not start until `--spend` covers arms times repeats times the cap, and it says what that comes to.
+- **Only money ends a run.** Waves are set to the maximum, stopping for stagnation is off, and so is moving to a dearer model. A program with a `target` still ends when it gets there.
+- **Rounds are interleaved**, each starting with a different arm, so a slow afternoon does not land on one of them.
+- **It claims little.** Two arms differ only when every repeat of one beats every repeat of the other, and it says how often luck alone would do that: one time in ten with three repeats each, less than one in a hundred with five. Every further arm gives luck another chance, and it adds those up: with the four default arms, up to 30% at three repeats and 2.4% at five. When repeats overlap it says there is no difference to show.
+- **It names an unequal comparison**, when an arm spent well under the cap.
+
+`scripts/bench/arms.json` holds the default arms: one worker a wave, four, four that may only refine, and eight. An arm can change any run setting and any field of `program.json`. One worker a wave is still a relay, with a fresh worker each time; it is not one long session. The results folder keeps the table, every run's score against its spending, and the runs themselves, and nothing is added to your workbench.
+
 ## Tests
 
 `scripts/e2e/u21-swarm-engine.ts` runs the engine in process with a manual clock, a mock model and mock workers, against the real sandbox, gate and rung scripts. Its `hardening` sections each reproduce one failure an adversarial review found and check that it no longer works. `scripts/e2e/u22-swarm-stack.ts` runs the whole stack over HTTP with the scripted fake model, including the lead's `swarm` tool and the feed milestones. `scripts/e2e/u24-agent-worker.ts` checks the agent worker in process (the candidate tool's confinement, the lease, the wall clock, the spend meter) and then through real pi sessions on the pool with scripted tool calls. `scripts/e2e/u25-run-costs.ts` checks that a run's costs add up to its ledger. `scripts/e2e/u26-islands.ts` checks that islands keep and build on their own designs. `scripts/e2e/u28-briefs.ts` checks that a wave's workers get different briefs. `scripts/e2e/u30-explorers.ts` checks that a wave is spread over the explore models and that each is charged at its own price. `scripts/e2e/u29-worker-tries.ts` checks what a worker can try on its copy and what that code cannot reach. `scripts/e2e/u27-example-noise.ts` times the bundled example for real, so it takes a few minutes. `scripts/e2e/u23-workbench.ts` drives the workbench in a browser.
