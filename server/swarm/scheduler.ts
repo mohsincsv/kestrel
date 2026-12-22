@@ -65,6 +65,7 @@ export class SwarmScheduler {
   private aborts = new Map<string, AbortController>();
   private waiters = new Map<string, Array<(t: Trajectory) => void>>();
   private tokenSeq = 0;
+  private claims = 0;
 
   constructor(private readonly deps: SchedulerDeps) {}
 
@@ -103,9 +104,9 @@ export class SwarmScheduler {
     };
   }
 
-  /** Starts trajectory `index` of `wave`: picks its island and parent and grants the first lease. */
+  /** Starts trajectory `index` of `wave`: picks its island and parent and grants the first lease. Islands take turns across the whole run, so a wave smaller than the island count still reaches them all. */
   claim(runId: string, wave: number, index: number): Leased {
-    const island = index % this.deps.islands;
+    const island = this.claims++ % this.deps.islands;
     const parent = this.deps.archive.selectParent(island, this.deps.rng);
     const id = `${runId}-w${wave}-t${index}`;
     const base = { id, runId, wave, index, island, parent: parent.artifact, attempt: 1 };

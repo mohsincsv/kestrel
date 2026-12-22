@@ -132,6 +132,18 @@ console.log("== ranking inside an island");
   check("artifacts exist for all of them", store.files(meta.id, meta.seed.id).size === 3);
 }
 
+console.log("== every island gets its turn");
+{
+  const svc = new SwarmService({ home: join(tmp, "turns"), modelClient: { complete: async () => ({ text: "nothing to change", inputTokens: 10, outputTokens: 5, costUsd: 0, model: "mock" }) }, worker: (c) => new PatchWorker(c), jail: "auto", rng: () => 0.5 });
+  const program = svc.createProgram(writeNumbersProgram(join(tmp, "turns-src")));
+  const islandsOf = async (settings: Record<string, number>) => svc.run((await svc.whenStopped(svc.startRun(program.id, settings).id)).id).waves.map((w) => w.trajectories.map((t) => t.island).join("")).join("|");
+  const small = await islandsOf({ waves: 3, waveSize: 1 });
+  const uneven = await islandsOf({ waves: 3, waveSize: 4, concurrency: 2 });
+  check("waves of one worker still reach all three islands", small === "0|1|2", small);
+  check("waves of four on three islands share the extra worker round", uneven === "0120|1201|2012", uneven);
+  await svc.shutdown();
+}
+
 console.log("== a whole run");
 {
   const parents: string[] = [];
