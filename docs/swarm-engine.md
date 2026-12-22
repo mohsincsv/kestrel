@@ -145,6 +145,15 @@ A call on the subscription is one `claude` process with no tools, no settings, n
 
 A program folder holds `program.json`, `seed/`, `verifier/` and, optionally, `holdout/`. `examples/programs/faster-dedupe/` is a complete one: make a JavaScript function faster without changing what it returns. To start your own, [`kestrel init`](command-line.md) writes a smaller one to a new folder. Before you spend money on it, run `kestrel check`.
 
+Two more examples are search problems other people have published results for, so a run on them can be compared with something:
+
+| Example | Starts at | Published result with one agent |
+|---|---|---|
+| `circle-packing`: 26 circles in a unit square, largest sum of radii | 2.1667 | 2.6294 after 128 attempts |
+| `factory-scheduling`: 40 jobs on 20 machines, earliest finish | 3,438 | 2,545 after 100 attempts |
+
+Both results are from [local-autoresearch](https://github.com/conglu1997/local-autoresearch), which gives a candidate the same 15 seconds. The factory is the same one, made from the published seed. The verifiers are Kestrel's own and also try hidden sizes, so a stored answer fails.
+
 ```json
 {
   "name": "Faster dedupe",

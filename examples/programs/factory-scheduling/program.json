@@ -1,0 +1,20 @@
+{
+  "name": "Factory scheduling",
+  "objective": "Schedule a factory so that the last job finishes as early as possible. solve.mjs reads { jobs, seconds, seed } as JSON on stdin. jobs[j] is the list of steps of job j, in the order they must happen, each [machine, minutes]. A machine works on one step at a time and a step is never interrupted. It prints a JSON list of job numbers in which each job appears once per step: reading it left to right, each entry starts that job's next step as soon as both the job and the machine are free. It gets about `seconds` of processor time on one thread and is killed soon after, so print the answer before then. It is scored on one factory of 40 jobs and 20 machines with 15 seconds. It must work the schedule out while it runs: it is also tried on other factories, and a stored schedule fails there. Use only Node's standard library.",
+  "direction": "minimize",
+  "unit": "minutes",
+  "minImprovement": 0.002,
+  "rungs": [
+    { "command": ["{node}", "{verifier}/rung0.mjs"], "timeoutMs": 30000 },
+    { "command": ["{node}", "{verifier}/rung1.mjs"], "timeoutMs": 40000 },
+    { "command": ["{node}", "{verifier}/rung2.mjs"], "timeoutMs": 70000 }
+  ],
+  "angles": [
+    "Which waiting step a free machine takes first",
+    "Which steps on the critical path are swapped, and how a swap is scored cheaply",
+    "How the search gets away from a schedule it cannot improve"
+  ],
+  "islands": 3,
+  "slotsPerIsland": 4,
+  "run": { "waves": 4, "waveSize": 4, "concurrency": 2 }
+}

@@ -1,0 +1,6 @@
+{
+  "factories": [
+    { "seed": 7741, "jobs": 30, "machines": 15 },
+    { "seed": 90210, "jobs": 40, "machines": 20 }
+  ]
+}

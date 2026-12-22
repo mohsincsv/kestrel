@@ -119,4 +119,5 @@ failing to boot.
 | u34 | The skill and the site's `llms.txt`: every command, flag, tool, file and link they name exists |
 | u35 | The comparison script: what it may conclude from its repeats, and that it keeps to the money and to its own folder |
 | u36 | Runs on a Claude subscription: what each call sends, every way it can end, and whole runs, against a stand-in for the app |
+| u37 | The circle packing and factory examples: their starting scores, and the wrong and stored answers they turn down |
 | u23 | The six workbench surfaces |
