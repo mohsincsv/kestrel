@@ -1,6 +1,6 @@
 import type { Direction, ScorePoint } from "../../../shared/swarm.js";
 import { cn } from "../../lib/utils.js";
-import { epochLabel, fmtScore } from "../swarm/format.js";
+import { epochLabel, fmtScore } from "../../../shared/swarm-format.js";
 
 const INK = "var(--data-ink)";
 const AMBER = "var(--accent-amber)";

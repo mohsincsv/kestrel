@@ -3,7 +3,7 @@ import type { ProgramSummary, RunSummary } from "../../../shared/swarm.js";
 import { cn } from "../../lib/utils.js";
 import { useApp } from "../../store/app.js";
 import { useSwarm } from "../../store/swarm.js";
-import { changeAgainstSeed, epochLabel, fmtChange, fmtScore, runStatusText, runTone } from "../swarm/format.js";
+import { changeAgainstSeed, epochLabel, fmtChange, fmtScore, runStatusText, runTone } from "../../../shared/swarm-format.js";
 import { Button } from "../ui/button.js";
 import { IslandBars, Sparkline } from "../ui/charts.js";
 import { Icon } from "../ui/icon.js";

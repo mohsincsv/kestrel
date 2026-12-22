@@ -4,7 +4,7 @@ import { useApp } from "../../store/app.js";
 import { useSwarm } from "../../store/swarm.js";
 import { usePoll } from "../channels/people.js";
 import { floatSwarmMonitor, openThread, SwarmMonitorPanel } from "../swarm/swarm-monitor.js";
-import { fmtUsd } from "../swarm/format.js";
+import { fmtUsd } from "../../../shared/swarm-format.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { EmptyState, Loading, Notice, Page, PageHeading, Panel, SectionHead, Stat, StatStrip } from "../ui/page.js";

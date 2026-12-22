@@ -7,7 +7,7 @@ import { cn } from "../../lib/utils.js";
 import { useApp } from "../../store/app.js";
 import { useSwarm } from "../../store/swarm.js";
 import { usePoll } from "../channels/people.js";
-import { fmtUsd } from "../swarm/format.js";
+import { fmtUsd } from "../../../shared/swarm-format.js";
 import { Button } from "../ui/button.js";
 import { Field, INPUT } from "../ui/field.js";
 import { Meter } from "../ui/meter.js";

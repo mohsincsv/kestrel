@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { FrontierState, RunDetail } from "../../../shared/swarm.js";
 import { Badge, Dot } from "../ui/button.js";
-import { epochLabel } from "./format.js";
+import { epochLabel } from "../../../shared/swarm-format.js";
 import { GraphCanvas } from "./graph-canvas.js";
 import { buildRunGraph, WAVES_SHOWN } from "./run-graph-model.js";
 
