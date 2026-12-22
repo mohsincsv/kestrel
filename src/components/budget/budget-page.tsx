@@ -13,6 +13,7 @@ import { Field, INPUT } from "../ui/field.js";
 import { Meter } from "../ui/meter.js";
 import { Loading, Notice, Page, PageHeading, Panel, SectionHead, Stat, StatStrip } from "../ui/page.js";
 import { Switch } from "../ui/primitives.js";
+import { type ExplorerForm, explorerForms, explorerProblem, Explorers, explorersOf } from "./explorers.js";
 
 const TIERS: ModelTier[] = ["economy", "balanced", "frontier"];
 const PURPOSES: Array<{ id: CascadePurpose; label: string; what: string }> = [
@@ -59,32 +60,36 @@ function CascadePanel() {
   const setView = useApp((s) => s.setView);
   const [form, setForm] = useState<CapForm | null>(null);
   const [rules, setRules] = useState<CascadeConfig["rules"] | null>(null);
+  const [explorers, setExplorers] = useState<ExplorerForm[]>([]);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const saved = cascade?.config;
 
   // The form follows the server until the owner starts editing it.
-  const dirty = Boolean(saved && form && rules && (JSON.stringify(form) !== JSON.stringify(formOf(saved)) || JSON.stringify(rules) !== JSON.stringify(saved.rules)));
+  const dirty = Boolean(saved && form && rules && (JSON.stringify(form) !== JSON.stringify(formOf(saved)) || JSON.stringify(rules) !== JSON.stringify(saved.rules) || JSON.stringify(explorers) !== JSON.stringify(explorerForms(saved.explorers))));
+  const follow = (c: CascadeConfig) => {
+    setForm(formOf(c));
+    setRules(c.rules);
+    setExplorers(explorerForms(c.explorers));
+  };
   useEffect(() => {
-    if (saved && !dirty) {
-      setForm(formOf(saved));
-      setRules(saved.rules);
-    }
+    if (saved && !dirty) follow(saved);
   }, [saved, dirty]);
 
   if (!cascade || !saved || !form || !rules) return <Loading>Reading the cascade…</Loading>;
   const problems = capProblems(form);
   const shown = touched ? problems : {};
+  const extraProblem = explorerProblem(explorers);
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (Object.keys(problems).length || !saved || !form || !rules) return;
+    if (Object.keys(problems).length || extraProblem || !saved || !form || !rules) return;
     setBusy(true);
     setRefusal(null);
     try {
-      await swarmApi.setCascade({ ...saved, rules, stagnationWaves: Number(form.stagnationWaves), perRunCapUsd: Number(form.perRunCapUsd), dailyCapUsd: Number(form.dailyCapUsd) });
+      await swarmApi.setCascade({ ...saved, rules, explorers: explorersOf(explorers), stagnationWaves: Number(form.stagnationWaves), perRunCapUsd: Number(form.perRunCapUsd), dailyCapUsd: Number(form.dailyCapUsd) });
       await refreshCascade();
       setTouched(false);
       toast.success("Cascade saved", { description: "New runs use these rules and caps." });
@@ -137,12 +142,13 @@ function CascadePanel() {
           <input aria-label="Cap per day in USD" inputMode="decimal" value={form.dailyCapUsd} onChange={set("dailyCapUsd")} disabled={busy} className={cn(INPUT, "k-num")} />
         </Field>
       </div>
+      <Explorers value={explorers} onChange={setExplorers} disabled={busy} error={touched ? extraProblem : null} />
       {refusal && <Notice>Kestrel refused the change: {refusal}</Notice>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => setView({ kind: "settings", section: "providers" })}>
           Connect another provider
         </Button>
-        <Button type="button" variant="soft" size="sm" disabled={!dirty || busy} onClick={() => { setForm(formOf(saved)); setRules(saved.rules); setTouched(false); setRefusal(null); }}>
+        <Button type="button" variant="soft" size="sm" disabled={!dirty || busy} onClick={() => { follow(saved); setTouched(false); setRefusal(null); }}>
           Discard changes
         </Button>
         <Button type="submit" size="sm" disabled={!dirty || busy}>
@@ -212,7 +218,7 @@ function Ledger() {
             <span className="k-num text-muted-foreground">{new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
             <span className="k-num truncate">{l.runId}</span>
             <span>{l.purpose}</span>
-            <span>{l.tier}</span>
+            <span>{l.tier ?? "extra"}</span>
             <span className="k-num truncate text-muted-foreground">{l.model}</span>
             <span className="k-num text-right">{l.inputTokens.toLocaleString()} / {l.outputTokens.toLocaleString()}</span>
             <span className={cn("k-num text-right", (l.status === "failed" || l.overrun) && "text-fault-ink")} title={l.status === "failed" ? "The call failed and was charged what it reported" : l.overrun ? "It cost more than the price table said" : undefined}>

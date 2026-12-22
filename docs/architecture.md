@@ -108,4 +108,5 @@ failing to boot.
 | u27 | The bundled example, timed for real: noise promotes nothing, a true speedup gets through |
 | u28 | Briefs: no two workers side by side are asked for the same thing |
 | u29 | What a worker can try on its own copy before it submits, and what its code cannot reach |
+| u30 | A wave spread over several models, each reserved and charged at its own price |
 | u23 | The six workbench surfaces |

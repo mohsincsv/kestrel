@@ -208,6 +208,8 @@ export interface SessionRecord {
   parentId?: string;
   sessionFile?: string;
   tier: ModelTier;
+  /** Runs the session on this model and not its tier's. Swarm trajectories set it when the owner added explore models. */
+  model?: { provider: string; model: string };
   createdAt: string;
   /** Tools this session must not get even though its kind lists them (a task started from a conversation). */
   disabledTools?: string[];
@@ -540,6 +542,8 @@ export type LoginView =
 export interface ProviderModel {
   id: string;
   name: string;
+  /** The most its provider charges per million tokens, when pi's catalogue knows. */
+  price?: { inputPerMTok: number; outputPerMTok: number };
 }
 
 /** One card on Settings → Providers. */

@@ -97,7 +97,7 @@ export class PatchWorker implements WorkerDriver {
   constructor(private readonly cascade: ModelCascade) {}
 
   async run(ctx: WorkerContext): Promise<void> {
-    const reply = await this.cascade.complete(ctx.runId, "explore", { prompt: explorePrompt(ctx.handoff), signal: ctx.signal, trajectoryId: ctx.handoff.trajectoryId });
+    const reply = await this.cascade.complete(ctx.runId, "explore", { prompt: explorePrompt(ctx.handoff), model: ctx.handoff.brief.model, signal: ctx.signal, trajectoryId: ctx.handoff.trajectoryId });
     ctx.renew();
     const edits = parsePatch(reply.text);
     if (!edits.length) throw new WorkerError("the model's reply held no edit blocks");

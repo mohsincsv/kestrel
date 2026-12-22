@@ -1,3 +1,4 @@
+import type { ModelRef } from "../../shared/swarm.js";
 import { type CallTicket, type ModelCascade, SpendCapError } from "./model-cascade.js";
 import type { ExecResult, Probe, Sandbox } from "./sandbox.js";
 import type { Handoff } from "./scheduler.js";
@@ -48,6 +49,7 @@ export class SessionMeter {
     private readonly runId: string,
     readonly maxTurns: number,
     private readonly trajectoryId?: string,
+    private readonly model?: ModelRef,
   ) {}
 
   /** Reserves the next call. Throws SpendCapError or TurnCapError, and the caller must not send the request then. */
@@ -56,12 +58,12 @@ export class SessionMeter {
     if (this.calls >= this.maxTurns) throw new TurnCapError(`the session used its ${this.maxTurns} model calls`);
     const limit = this.cascade.outputLimit();
     if (!(modelMaxTokens > 0) || modelMaxTokens > limit) throw new WorkerError(`the session's model may write ${modelMaxTokens || "an unknown number of"} tokens a call, over the cascade's ${limit} limit, so a call cannot be priced`);
-    this.ticket = this.cascade.beginCall(this.runId, "explore", { inputBytes: Buffer.byteLength(requestJson), maxTokens: modelMaxTokens, trajectoryId: this.trajectoryId });
+    this.ticket = this.cascade.beginCall(this.runId, "explore", { inputBytes: Buffer.byteLength(requestJson), maxTokens: modelMaxTokens, trajectoryId: this.trajectoryId, model: this.model });
     this.calls++;
   }
 
   /** Settles the open call from the assistant message pi finished. A failed call that reported no usage is charged its reservation. */
-  end(message: { usage?: Usage; stopReason?: string; errorMessage?: string }): void {
+  end(message: { model?: string; usage?: Usage; stopReason?: string; errorMessage?: string }): void {
     const ticket = this.ticket;
     if (!ticket) return;
     this.ticket = null;
@@ -71,7 +73,7 @@ export class SessionMeter {
       ticket.fail(new Error(message.errorMessage ?? "the call ended without reporting usage"));
       return;
     }
-    ticket.succeed({ inputTokens: u.input + u.cacheRead + u.cacheWrite, outputTokens: u.output + (u.reasoning ?? 0), costUsd: u.cost.total, model: "agent-session" });
+    ticket.succeed({ inputTokens: u.input + u.cacheRead + u.cacheWrite, outputTokens: u.output + (u.reasoning ?? 0), costUsd: u.cost.total, model: message.model ?? "unknown" });
   }
 
   /** Records that the meter, not the model, ended the session. The first reason stands. */

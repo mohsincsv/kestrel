@@ -1,4 +1,4 @@
-import type { Brief, ProgramSpec, Strategy } from "../../shared/swarm.js";
+import type { Brief, ModelRef, ProgramSpec, Strategy } from "../../shared/swarm.js";
 
 /** What each strategy asks of a worker, and how far it is asked to reach: refining is a small step, a new approach has to pay for itself. */
 const PLAYS: Record<Strategy, { ask: string; reach: number }> = {
@@ -32,12 +32,15 @@ export function goalFor(spec: Pick<ProgramSpec, "direction" | "target" | "minImp
 /**
  * Gives the workers of a run different briefs. Each choice goes to whatever this wave has used least, so no strategy repeats in
  * a wave until all have been given out, then to what the island and the run have seen least. Angles do the same against the
- * strategy they are paired with, so a long run walks through the pairs.
+ * strategy they are paired with, so a long run walks through the pairs. So do models, when the owner added some to explore with.
  */
 export class BriefBook {
   private readonly uses = new Map<string, number>();
 
-  constructor(private readonly spec: Pick<ProgramSpec, "direction" | "target" | "minImprovement" | "strategies" | "angles">) {}
+  constructor(
+    private readonly spec: Pick<ProgramSpec, "direction" | "target" | "minImprovement" | "strategies" | "angles">,
+    private readonly explorers: readonly ModelRef[] = [],
+  ) {}
 
   private pick<T extends string>(options: readonly T[], scopes: string[]): T {
     const used = (scope: string, o: T) => this.uses.get(`${scope} ${o}`) ?? 0;
@@ -52,8 +55,11 @@ export class BriefBook {
   next(wave: number, island: number, parentScore: number): Brief {
     const strategy = this.pick(this.spec.strategies, [`strategy/wave/${wave}`, `strategy/island/${island}`, "strategy/run"]);
     const angle = this.spec.angles.length ? this.pick(this.spec.angles, [`angle/wave/${wave}`, `angle/${strategy}`, "angle/run"]) : undefined;
+    // Seat 0 is the explore tier's own model, which the cascade picks.
+    const seat = this.explorers.length ? Number(this.pick([0, ...this.explorers.map((_, i) => i + 1)].map(String), [`model/wave/${wave}`, `model/${strategy}`, "model/run"])) : 0;
     const goal = goalFor(this.spec, parentScore, strategy);
-    return { strategy, ...(angle === undefined ? {} : { angle }), ...(goal === undefined ? {} : { goal }) };
+    const model = this.explorers[seat - 1];
+    return { strategy, ...(model ? { model: { provider: model.provider, model: model.model } } : {}), ...(angle === undefined ? {} : { angle }), ...(goal === undefined ? {} : { goal }) };
   }
 }
 

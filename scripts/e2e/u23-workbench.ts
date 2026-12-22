@@ -25,7 +25,7 @@ if (process.env.U23_SKIP_BUILD !== "1") {
   if (build.status !== 0) throw new Error("vite build failed");
 }
 
-const stack = await startStack();
+const stack = await startStack({ secondModel: true });
 const url = (path: string) => `${stack.api}${path}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeoutMs = 30_000): Promise<T> {
@@ -158,6 +158,19 @@ try {
   await page.getByRole("button", { name: "Save cascade" }).click();
   const saved = await until(async () => (await cascadeApi()).config, (c) => c.dailyCapUsd === 12.5);
   check("a valid edit is saved through the API", saved.dailyCapUsd === 12.5 && saved.perRunCapUsd === 1.5 && saved.stagnationWaves === 3, saved);
+  await page.getByRole("button", { name: "Add a model" }).click();
+  await page.getByRole("button", { name: "Save cascade" }).click();
+  check("an extra explore model with no name says what to do", /needs a name like provider\/model/.test(await textOf(page.locator("[data-explorers]"))));
+  await page.locator("[data-explorer-row]").getByRole("combobox").fill("second");
+  await page.getByRole("option", { name: /fake\/fake\/second/ }).click();
+  check("picking a model fills in what its provider charges", (await page.getByLabel("Input price of extra model 1").inputValue()) === "0.5" && (await page.getByLabel("Output price of extra model 1").inputValue()) === "1.6");
+  await shot("u23-explorers.png");
+  await page.getByRole("button", { name: "Save cascade" }).click();
+  const spread = await until(async () => (await cascadeApi()).config.explorers, (list) => list.length === 1);
+  check("the extra model is saved with its price", JSON.stringify(spread) === JSON.stringify([{ provider: "fake", model: "fake/second", inputPerMTok: 0.5, outputPerMTok: 1.6 }]), spread);
+  await page.getByRole("button", { name: "Remove fake/fake/second" }).click();
+  await page.getByRole("button", { name: "Save cascade" }).click();
+  check("and can be taken off again", (await until(async () => (await cascadeApi()).config.explorers, (list) => list.length === 0)).length === 0);
   check("the page shows the new caps", await visible(page.locator("[data-spend-day]").getByText(/of \$12\.50/)));
   await page.getByRole("switch", { name: "Allow runs without a jail" }).click();
   check("the unjailed switch is saved", (await until(async () => (await cascadeApi()).settings.allowUnjailed, Boolean)) === true);

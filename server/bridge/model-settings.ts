@@ -1,9 +1,9 @@
 import { connect } from "node:net";
 import type { Express, Request, Response } from "express";
-import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
-import type { ApiKeyState, ModelsView, ModelTestResult, ModelTier, ProviderChoice, TierEdit, TierModelInfo } from "../../shared/types.js";
+import { getSupportedThinkingLevels, type ModelCost } from "@earendil-works/pi-ai";
+import type { ApiKeyState, ModelsView, ModelTestResult, ModelTier, ProviderChoice, ProviderModel, TierEdit, TierModelInfo } from "../../shared/types.js";
 import { DEFAULT_MODEL, type ModelsFile, TIERS } from "./models-file.js";
-import type { Models } from "./models.js";
+import { isConnected, type Models } from "./models.js";
 import type { PiManagerPool } from "./pool.js";
 import { routeUrl } from "./providers.js";
 
@@ -97,12 +97,19 @@ function probe(baseUrl: string): Promise<{ answers: boolean; probeError?: string
 }
 
 /** The provider field's choices: pi built-ins pi holds credentials for, then the providers models.json defines. */
+/** The most a model charges: writing the cache can cost more than plain input, and long prompts can have a dearer rate. */
+function topPrice(cost: ModelCost): Pick<ProviderModel, "price"> {
+  const rates = [cost, ...(cost.tiers ?? [])];
+  const price = { inputPerMTok: Math.max(...rates.flatMap((r) => [r.input, r.cacheWrite])), outputPerMTok: Math.max(...rates.map((r) => r.output)) };
+  return price.inputPerMTok > 0 || price.outputPerMTok > 0 ? { price } : {};
+}
+
 function providerChoices(models: Models): ProviderChoice[] {
   const runtime = models.runtime;
   const listed = Object.keys(models.file().providers);
-  const modelsOf = (name: string) => runtime.getModels(name).map((m) => ({ id: m.id, name: m.name || m.id }));
+  const modelsOf = (name: string) => runtime.getModels(name).map((m) => ({ id: m.id, name: m.name || m.id, ...topPrice(m.cost) }));
   const connected = [...models.builtins()]
-    .filter((name) => !listed.includes(name) && runtime.getProviderAuthStatus(name).configured)
+    .filter((name) => !listed.includes(name) && isConnected(models, name))
     .sort()
     .map((name): ProviderChoice => ({ name, label: runtime.getProvider(name)?.name ?? name, source: "connected", models: modelsOf(name) }));
   return [...connected, ...listed.map((name): ProviderChoice => ({ name, label: name, source: "models.json", models: modelsOf(name) }))];
