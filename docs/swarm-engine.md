@@ -124,7 +124,7 @@ The brief is on the trajectory's record, so a finished run shows which strategie
 
 ## Writing a program
 
-A program folder holds `program.json`, `seed/`, `verifier/` and, optionally, `holdout/`. `examples/programs/faster-dedupe/` is a complete one: make a JavaScript function faster without changing what it returns. Before you spend money on a program of your own, run [`kestrel check`](command-line.md) on it.
+A program folder holds `program.json`, `seed/`, `verifier/` and, optionally, `holdout/`. `examples/programs/faster-dedupe/` is a complete one: make a JavaScript function faster without changing what it returns. To start your own, [`kestrel init`](command-line.md) writes a smaller one to a new folder. Before you spend money on it, run `kestrel check`.
 
 ```json
 {

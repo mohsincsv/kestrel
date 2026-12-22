@@ -1,6 +1,7 @@
 // What the `kestrel` command and its MCP server can do, once each. Both only word the results differently.
-import { existsSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { cpSync, existsSync, readdirSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { CascadeView, ProgramDetail, ProgramSummary, RunReport, RunSettings, RunSummary, SwarmEvent } from "../../shared/swarm.js";
 import { KESTREL_HOME } from "../engine/crew.js";
 import { ProgramStore } from "../swarm/program-store.js";
@@ -25,6 +26,23 @@ export interface Overview {
   spend: { todayUsd: number; dailyCapUsd: number; perRunCapUsd: number };
   programs: Array<Pick<ProgramSummary, "id" | "name" | "activeRunId"> & { score: number | null; epoch: number | null }>;
   runs: RunSummary[];
+}
+
+const STARTER = fileURLToPath(new URL("../../examples/template", import.meta.url));
+
+/** A folder that is missing or has nothing in it, so nothing of the caller's is ever overwritten. */
+function newFolder(folder: string, instead: string): string {
+  const dest = resolve(folder);
+  if (existsSync(dest) && readdirSync(dest).length) throw new EngineError(`${dest} is not empty. ${instead}`);
+  return dest;
+}
+
+/** Copies the starter program, which passes `check` as it is. */
+export function createStarter(folder: string): { folder: string; files: string[] } {
+  const dest = newFolder(folder, "Give a new folder for the program.");
+  cpSync(STARTER, dest, { recursive: true });
+  const files = readdirSync(dest, { recursive: true, withFileTypes: true }).flatMap((e) => (e.isFile() ? [relative(dest, join(e.parentPath, e.name))] : []));
+  return { folder: dest, files: files.sort() };
 }
 
 /** `target` is a program folder, or the id of a program Kestrel already has. A folder it has seen before, unchanged, carries on from its frontier. */
@@ -54,11 +72,10 @@ export const readRun = async (engine: EngineClient, runId: string): Promise<RunR
 
 export const stopRun = async (engine: EngineClient, runId: string): Promise<RunSummary> => (await engine.call<{ run: RunSummary }>("POST", `/runs/${encodeURIComponent(runId)}/stop`)).run;
 
-/** Writes the run's best files to a new or empty folder, so nothing of the caller's is ever overwritten. */
+/** Writes the run's best files to a new or empty folder. */
 export function saveArtifact(report: RunReport, folder: string): string {
   if (!report.artifact) throw new EngineError("this run was recorded before Kestrel kept which files it ended with");
-  const dest = resolve(folder);
-  if (existsSync(dest) && readdirSync(dest).length) throw new EngineError(`${dest} is not empty. Give a new folder, then copy what you want from it.`);
+  const dest = newFolder(folder, "Give a new folder, then copy what you want from it.");
   new ProgramStore(join(KESTREL_HOME, "programs")).materialize(report.program.id, report.artifact.id, dest);
   return dest;
 }

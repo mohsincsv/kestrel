@@ -43,7 +43,7 @@ cross-site write, so a web page the owner visits cannot drive agents that run co
 | `src/store/`, `src/lib/` | Client state and API clients; `src/lib/swarm-api.ts` is the engine's client. |
 | `src/styles/` | Design tokens and the `k-` utilities every surface is built from. |
 | `agents/` | The crew's personas: the lead and five specialists. |
-| `examples/programs/` | Programs a new user can run in one click. |
+| `examples/` | `programs/` holds the programs a new user can run in one click, and `template/` is the starter that `kestrel init` copies. |
 | `scripts/e2e/` | End-to-end suites, the scripted fake model and the shared harness. |
 
 ## A run, end to end
@@ -111,6 +111,6 @@ failing to boot.
 | u28 | Briefs: no two workers side by side are asked for the same thing |
 | u29 | What a worker can try on its own copy before it submits, and what its code cannot reach |
 | u30 | A wave spread over several models, each reserved and charged at its own price |
-| u32 | The rest of the `kestrel` command: the engine on its own, a run that outlives its command, reports, and taking turns with the workbench |
 | u31 | `kestrel check`: the dry run of a program, and what it says about a verifier that is unsound |
+| u32 | The rest of the `kestrel` command: the engine on its own, a run that outlives its command, reports, and taking turns with the workbench |
 | u23 | The six workbench surfaces |

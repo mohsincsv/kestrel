@@ -1,0 +1,13 @@
+{
+  "name": "My program",
+  "objective": "Make solve.mjs use less CPU without changing its answers. It reads a JSON array of whole numbers from stdin and prints a JSON array: for each n, how many primes there are below n.",
+  "direction": "minimize",
+  "unit": "M cycles",
+  "minImprovement": 0.15,
+  "rungs": [
+    { "command": ["{node}", "{verifier}/rung0.mjs"], "timeoutMs": 20000 },
+    { "command": ["{node}", "{verifier}/rung1.mjs"], "timeoutMs": 30000 },
+    { "command": ["{node}", "{verifier}/rung2.mjs"], "timeoutMs": 60000 }
+  ],
+  "run": { "waves": 3, "waveSize": 4, "concurrency": 2 }
+}

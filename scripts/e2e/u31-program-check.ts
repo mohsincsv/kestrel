@@ -1,5 +1,6 @@
 // U31: `kestrel check`, the dry run of a program folder. It calls no model, says everything that is wrong with a verifier it can
-// find by running it, and leaves nothing behind. The command is run as a user runs it; the broken programs are checked in process.
+// find by running it, and leaves nothing behind. The starter that `kestrel init` writes passes it. The command is run as a user runs
+// it; the broken programs are checked in process.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,9 @@ import { writeNumbersProgram } from "./swarm-fixture.js";
 const KESTREL = fileURLToPath(new URL("../../bin/kestrel.mjs", import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), "kestrel-u31-"));
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
+// A temp folder of its own, so another check on this machine is not taken for something this one left behind.
+process.env.TMPDIR = join(tmp, "tmp");
+mkdirSync(process.env.TMPDIR);
 
 // Run the way the docs install it: through a link, in a folder whose tsconfig.json is somebody else's.
 const LINK = join(tmp, "kestrel");
@@ -79,8 +83,15 @@ check("it prints a report a person can read and exits 0", text.code === 0 && /^N
 const parsed = JSON.parse(json.out) as ProgramCheck;
 check("with --json stdout is one JSON value and progress stays on stderr", json.code === 0 && parsed.ok && parsed.rungs.length === 3 && /checking rung 0 on the seed/.test(json.err), json);
 check("a program that is not ready exits 1", bad.code === 1 && /problem: /.test(bad.out), bad);
-check("a wrong command exits 2 and says what to type", unknown.code === 2 && /Try: check/.test(unknown.err) && bare.code === 2 && /usage: kestrel check <folder>/.test(bare.err), { unknown, bare });
+check("a wrong command exits 2 and says what to type", unknown.code === 2 && /Try: .*\bcheck\b/.test(unknown.err) && bare.code === 2 && /usage: kestrel check <folder>/.test(bare.err), { unknown, bare });
 check("with no arguments it lists its commands", help.code === 0 && /kestrel check <folder>/.test(help.out), help);
+
+console.log("== the starter program");
+const begun = await cli(["init", "mine"]);
+const [ready, again] = await Promise.all([cli(["check", "mine", "--json"]), cli(["init", "mine"])]);
+const starter = JSON.parse(ready.out) as ProgramCheck;
+check("init writes a program that is ready as it is, with nothing to fix or to warn about", begun.code === 0 && /kestrel check/.test(begun.out) && ready.code === 0 && !starter.problems.length && !starter.warnings.length && starter.noise! < starter.minImprovement! / 2, { begun, starter });
+check("init never writes into a folder that has something in it", again.code === 1 && /is not empty/.test(again.err), again);
 check("no temporary folder is left behind and Kestrel's home is never created", leftovers().length === 0 && !readdirSync(tmp).includes("home"), leftovers());
 
 await finish();
