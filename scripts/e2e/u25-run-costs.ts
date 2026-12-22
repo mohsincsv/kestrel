@@ -3,9 +3,15 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { calculateCost, type Usage } from "@earendil-works/pi-ai";
+import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { listedPrice } from "../../server/bridge/models.js";
+import { TIERS } from "../../server/bridge/models-file.js";
+import { CONNECTIONS } from "../../server/bridge/providers.js";
 import type { RunDetail, TrajectoryRecord } from "../../shared/swarm.js";
+import { SystemClock } from "../../server/swarm/clock.js";
 import { SwarmService } from "../../server/swarm/index.js";
-import type { ModelClient } from "../../server/swarm/model-cascade.js";
+import { DEFAULT_CASCADE, ModelCascade, type ModelClient, SpendLedger } from "../../server/swarm/model-cascade.js";
 import { removeTree } from "../../server/swarm/sandbox.js";
 import { PatchAuditor, PatchWorker } from "../../server/swarm/workers.js";
 import { check, finish } from "./harness.js";
@@ -70,4 +76,23 @@ await svc.shutdown();
 const again = new SwarmService({ home, modelClient, worker: (c) => new PatchWorker(c), jail: "auto" });
 check("a run recorded before costs were kept still opens", again.run(started.id).waves.length === 2 && again.run(started.id).cost === undefined && again.runs(program.id).length === 1);
 await again.shutdown();
+
+console.log("== what a call reserves");
+const runtime = await ModelRuntime.create({ authPath: join(tmp, "auth.json"), modelsPath: join(tmp, "models.json") });
+const picks = CONNECTIONS.flatMap((c) => (c.kind === "pi" ? TIERS.map((tier) => ({ tier, name: `${c.provider}/${c.picks[tier]}`, model: runtime.getModel(c.provider, c.picks[tier])! })) : []));
+const ledger = new SpendLedger(join(tmp, "reserve.jsonl"), SystemClock);
+const short: unknown[] = [];
+for (const { tier, name, model } of picks) {
+  const config = { ...DEFAULT_CASCADE, rules: { ...DEFAULT_CASCADE.rules, audit: tier }, perRunCapUsd: 1000, dailyCapUsd: 1000 };
+  const cascade = new ModelCascade({ client: modelClient, ledger, config: () => config, emit: () => {}, listed: (_on, inputTokens) => listedPrice(model, inputTokens) });
+  // The dearest a request of this size can be: every byte a token, all of it written to the cache, and an answer as long as is allowed.
+  for (const bytes of [1_000, 90_000, 300_000]) {
+    const ticket = cascade.beginCall(name, "audit", { inputBytes: bytes });
+    const usage: Usage = { input: 0, output: ticket.maxTokens, cacheRead: 0, cacheWrite: bytes, totalTokens: bytes + ticket.maxTokens, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    ticket.succeed({ inputTokens: bytes, outputTokens: ticket.maxTokens, costUsd: calculateCost(model, usage).total, model: name });
+    const line = ledger.recent(1)[0];
+    if (line.overrun || line.costUsd <= 0) short.push({ name, bytes, cost: line.costUsd, reserved: line.reservedUsd });
+  }
+}
+check("the dearest call to every model Kestrel picks by default costs no more than it reserved", picks.length === 9 && !short.length, short);
 finish();

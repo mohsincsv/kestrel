@@ -7,7 +7,7 @@ import type { Overview } from "../../server/cli/operations.js";
 import { instanceId, kestrelKind, listProcesses } from "../../server/guardian.js";
 import type { RunReport } from "../../shared/swarm.js";
 import { check, finish, PORTS } from "./harness.js";
-import { alive, ENV, health, home, kept, kestrel, launch, mine, modelsFile, ROOT, tmp, until, work } from "./headless.js";
+import { alive, DEAR, ENV, health, home, kept, kestrel, launch, mine, modelsFile, ROOT, tmp, until, work } from "./headless.js";
 import { writeNumbersProgram } from "./swarm-fixture.js";
 
 writeNumbersProgram(join(work, "numbers"), { run: { waves: 2, waveSize: 2, concurrency: 2 } });
@@ -109,7 +109,14 @@ check("an unknown program, an unknown run and a bad flag each say what is wrong"
 const elsewhere = await kestrel(["status"], { KESTREL_HOME: join(tmp, "other-home"), KESTREL_MODELS_FILE: join(home, "models.json") });
 check("an engine that works in another home is never used by mistake", elsewhere.code === 1 && /works in .*home, not in .*other-home/.test(elsewhere.err), elsewhere);
 
-const last = (await health())?.supervisor;
-if (last) process.kill(last, "SIGTERM");
-check("nothing is left running", await until(() => mine().length === 0), mine());
+const gone = async () => {
+  const pid = (await health())?.supervisor;
+  if (pid) process.kill(pid, "SIGTERM");
+  return until(() => mine().length === 0);
+};
+await gone();
+writeFileSync(join(home, "models.json"), modelsFile(DEAR));
+const dear = JSON.parse((await kestrel(["run", "offline", "--json"])).out || "{}") as RunReport;
+check("a model that lists more than the price table is reserved at its own price, so the cap stops it before it spends", dear.run?.stopReason === "spend-cap" && dear.run.spendUsd === 0, dear.run ?? dear);
+check("nothing is left running", await gone(), mine());
 await finish();

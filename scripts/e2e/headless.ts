@@ -17,9 +17,12 @@ mkdirSync(home);
 mkdirSync(work);
 
 const model = { id: "fake-model", name: "Fake model", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 128000, maxTokens: 4096 };
+/** Served by the scripted model too, and listed far above any price table. */
+export const DEAR = { provider: "dear", model: "dear-model" };
 export const modelsFile = (explore: { provider: string; model: string }) => {
   const fake = { provider: "fake", model: model.id };
-  return JSON.stringify({ tiers: { economy: explore, balanced: fake, frontier: fake }, providers: { fake: { baseUrl: `http://127.0.0.1:${PORTS.fake}/v1`, api: "openai-completions", apiKey: "none", models: [model] } } });
+  const served = { baseUrl: `http://127.0.0.1:${PORTS.fake}/v1`, api: "openai-completions", apiKey: "none" };
+  return JSON.stringify({ tiers: { economy: explore, balanced: fake, frontier: fake }, providers: { fake: { ...served, models: [model] }, dear: { ...served, models: [{ ...model, id: DEAR.model, cost: { ...model.cost, output: 1000 } }] } } });
 };
 writeFileSync(join(home, "models.json"), modelsFile({ provider: "fake", model: model.id }));
 
