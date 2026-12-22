@@ -122,6 +122,15 @@ const lead = async (args: unknown) => {
 };
 const listedByLead = await lead({ action: "list_programs" });
 check("the lead's swarm tool lists programs with epoch and head score", /"id": "faster-dedupe"/.test(listedByLead.output) && /"epoch": "v\d+"/.test(listedByLead.output) && /"head_score": [\d.]+/.test(listedByLead.output), listedByLead.output);
+check("it lists the bundled examples beside them", /"id": "circle-packing"/.test(listedByLead.output) && /"id": "factory-scheduling"/.test(listedByLead.output), listedByLead.output);
+const unknown = await lead({ action: "add_example", example_id: "nothing" });
+check("an example that does not exist is refused with the ones that do", /no example called nothing/.test(unknown.output) && /circle-packing/.test(unknown.output), unknown.output);
+const programCount = async () => (await http<{ programs: unknown[] }>("GET", `${api}/programs`)).body.programs.length;
+const had = await programCount();
+const added = [await lead({ action: "add_example", example_id: "factory-scheduling" }), await lead({ action: "add_example", example_id: "factory-scheduling" })];
+check("the lead adds an example once, however often it is asked", added.every((a) => /"id": "factory-scheduling"/.test(a.output)) && (await programCount()) === had + 1, added.map((a) => a.output));
+const runsByLead = await lead({ action: "list_runs", program_id: program.id });
+check("the lead sees how many candidates a run tried and how many passed", /"tried": [1-9]\d*/.test(runsByLead.output) && /"verified": [1-9]\d*/.test(runsByLead.output) && /"start_score": [\d.]+/.test(runsByLead.output), runsByLead.output);
 const frontierByLead = await lead({ action: "frontier", program_id: program.id });
 check("the lead reads a frontier: head, islands and recent runs", /"head": \{/.test(frontierByLead.output) && /"islands": \[/.test(frontierByLead.output) && new RegExp(runId).test(frontierByLead.output), frontierByLead.output);
 const noProgram = await lead({ action: "start_run" });
