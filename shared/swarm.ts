@@ -400,16 +400,25 @@ export interface FileChange {
   change: "added" | "changed" | "deleted";
 }
 
-/** One step of the head during a run, with the evidence for it. */
+/** One step of the head during a run: the evidence for it, who made it and what it was made from. */
 export interface PromotionProof {
   epoch: number;
   trajectoryId: string;
+  wave: number;
   /** The medians of the readings taken side by side before the promotion: the new head's, and the old head's. */
   score: number;
   over: number;
   /** How much better, as a share of the old head's reading. */
   gain: number;
   artifact: string | null;
+  /** What the worker was asked to do and on which extra explore model. Null when a synthesis pass combined several changes. */
+  brief: Pick<Brief, "strategy" | "angle" | "model"> | null;
+  /** The version the change was written against: a head by its epoch, or a design an island kept to itself. */
+  builtOn: { epoch: number } | { island: number } | null;
+  /** True when it replaced the old head outright. Otherwise the change was merged onto it. */
+  whole: boolean;
+  /** How the new head differs from the one before it. */
+  changes: FileChange[];
   at: number;
 }
 

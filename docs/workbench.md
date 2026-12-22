@@ -5,7 +5,7 @@ The desktop UI is organised around the swarm. The sidebar's top block lists six 
 | Surface | What it is for | Folder |
 |---|---|---|
 | Programs (home) | A card per program with its epoch, head score, gain against the seed, score history and islands. New program and the one-click example. A program page holds the score chart, islands and elites, artifacts, the spec and recent runs, and the Start run dialog. | `src/components/programs/` |
-| Swarm runs | Every run with status, wave, epoch and spend against its cap, the swarm monitor, and a run page with the live swarm graph, a plain-words event log and Stop run. | `src/components/runs/` |
+| Swarm runs | Every run with status, wave, epoch and spend against its cap, the swarm monitor, and a run page with the live swarm graph, a plain-words event log and Stop run. Under them, from the run's own record: how the head got here, where the time and money went, and the best score against changes tried. | `src/components/runs/` |
 | Gates | For one run: the three rungs with entered, passed, pruned and failed counts, the evaluations the ladder saved, the promotion queue, the tabu list and aspiration events. | `src/components/gates/` |
 | Notebooks | The folder's documents with their Python kernels, and a read-only viewer of each program's head, elites and seed. | `src/components/notebooks/` |
 | Feed | Channels, chats and the crew, where the lead posts run milestones to #general. | `src/components/feed/` |
@@ -15,7 +15,7 @@ Settings stays at the bottom of the sidebar. Under the six surfaces the sidebar 
 
 ## Data
 
-The server is the source of truth. `src/lib/swarm-api.ts` wraps `/api/swarm`, and `src/store/swarm.ts` holds the last programs, runs and cascade the server reported, plus why a read failed. Surfaces poll the store while they are on screen. A run page also opens the run's event stream (`useRunLive`), re-reads the run a moment after each event and closes the stream when the run stops.
+The server is the source of truth. `src/lib/swarm-api.ts` wraps `/api/swarm`, and `src/store/swarm.ts` holds the last programs, runs and cascade the server reported, plus why a read failed. Surfaces poll the store while they are on screen. A run page also opens the run's event stream (`useRunLive`), re-reads the run a moment after each event and closes the stream when the run stops. The panels under the graph read `GET /runs/:id/report`, the same report `kestrel result` prints, whenever a wave ends or the head moves.
 
 A program's score by epoch, each island's best score and the unit of its score come from the server with the program summary. The UI never reconstructs them.
 

@@ -1,4 +1,4 @@
-import type { ArtifactRef, CascadeConfig, CascadeView, ProgramDetail, ProgramSummary, RunDetail, RunSettings, RunSummary, SwarmEvent, SwarmSettings } from "../../shared/swarm.js";
+import type { ArtifactRef, CascadeConfig, CascadeView, ProgramDetail, ProgramSummary, RunDetail, RunReport, RunSettings, RunSummary, SwarmEvent, SwarmSettings } from "../../shared/swarm.js";
 import { req } from "./api.js";
 
 export interface ArtifactView {
@@ -18,6 +18,7 @@ export const swarmApi = {
     req<{ run: RunSummary }>(`/api/swarm/programs/${enc(programId)}/runs`, { method: "POST", body: JSON.stringify({ settings, ...(workspaceId ? { workspaceId } : {}) }) }),
   runs: (programId?: string) => req<{ runs: RunSummary[] }>(`/api/swarm/runs${programId ? `?programId=${enc(programId)}` : ""}`),
   run: (id: string) => req<{ run: RunDetail }>(`/api/swarm/runs/${enc(id)}`),
+  report: (id: string) => req<{ report: RunReport }>(`/api/swarm/runs/${enc(id)}/report`),
   stopRun: (id: string) => req<{ run: RunSummary }>(`/api/swarm/runs/${enc(id)}/stop`, { method: "POST" }),
   cascade: () => req<CascadeView>("/api/swarm/cascade"),
   setCascade: (config: CascadeConfig) => req<CascadeView>("/api/swarm/cascade", { method: "PUT", body: JSON.stringify({ config }) }),

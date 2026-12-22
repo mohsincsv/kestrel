@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ArtifactRef, CascadeConfig, CascadeView, Ending, FrontierState, ModelRef, ProgramDetail, PromotionProof, RunReport, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings, Trajectory } from "../../shared/swarm.js";
+import type { ArtifactRef, CascadeConfig, CascadeView, Ending, FileChange, FrontierState, ModelRef, ProgramDetail, PromotionProof, RunReport, ScorePoint, ProgramSpec, ProgramSummary, RunDetail, RunStopReason, RunSummary, SpendSummary, SwarmEvent, SwarmEventInput, SwarmSettings, Trajectory } from "../../shared/swarm.js";
 import type { ModelTier } from "../../shared/types.js";
 import { diffTrees } from "./change-set.js";
 import { type Clock, SystemClock } from "./clock.js";
@@ -10,7 +10,7 @@ import { relativeGain } from "./frontier-archive.js";
 import { acquireEngineLock } from "./instance-lock.js";
 import { detectJail, type JailKind } from "./jail-cli.js";
 import { CascadeConfigStore, type ModelClient, ModelCascade, modelName, parseCascadeConfig, SpendLedger } from "./model-cascade.js";
-import { CorruptStateError, InvalidTreeError, isProgramId, type ProgramMeta, ProgramStore } from "./program-store.js";
+import { CorruptStateError, type FileMap, InvalidTreeError, isProgramId, type ProgramMeta, ProgramStore } from "./program-store.js";
 import { RunExecution } from "./run-loop.js";
 import { killAllChildren, SandboxRunner, sweepStaleWork } from "./sandbox.js";
 import { SwarmSettingsStore } from "./settings.js";
@@ -409,24 +409,45 @@ export class SwarmService {
     const run = this.runs().find((r) => r.id === runId);
     if (!run) throw new NotFoundError(`No run ${runId}`);
     const { spec, meta } = this.fixedOf(run.programId);
+    const detail = this.run(runId);
+    const workers = new Map(detail.waves.flatMap((w) => w.trajectories).map((t) => [t.id, t]));
+    const files = (id: string) => this.store.files(run.programId, id);
+    /** The heads this run has had, by artifact. */
+    const heads = new Map<string, number>();
     let artifact: string | null = null;
     const promotions: PromotionProof[] = [];
     for (const e of this.events(runId)) {
-      if (e.type === "run-started") artifact = e.artifact ?? null;
+      if (e.type === "run-started" && e.artifact) heads.set((artifact = e.artifact), e.epoch);
       if (e.type !== "promoted") continue;
+      const worker = workers.get(e.trajectoryId);
+      const before = artifact;
+      const { strategy, angle, model } = worker?.brief ?? {};
       artifact = e.artifact ?? null;
-      promotions.push({ epoch: e.epoch, trajectoryId: e.trajectoryId, score: e.score, over: e.previousScore, gain: relativeGain(spec.direction, e.score, e.previousScore), artifact, at: e.at });
+      promotions.push({
+        epoch: e.epoch,
+        trajectoryId: e.trajectoryId,
+        wave: worker?.wave ?? Number(/-w(\d+)-/.exec(e.trajectoryId)?.[1] ?? 0),
+        score: e.score,
+        over: e.previousScore,
+        gain: relativeGain(spec.direction, e.score, e.previousScore),
+        artifact,
+        brief: strategy ? { strategy, ...(angle ? { angle } : {}), ...(model ? { model } : {}) } : null,
+        // A synthesis pass is no worker of its own and always starts from the head.
+        builtOn: !before ? null : !worker ? { epoch: heads.get(before)! } : heads.has(worker.parent.id) ? { epoch: heads.get(worker.parent.id)! } : { island: worker.island },
+        whole: e.whole ?? false,
+        changes: before && artifact ? changesBetween(files(before), files(artifact)) : [],
+        at: e.at,
+      });
+      if (artifact) heads.set(artifact, e.epoch);
     }
-    const files = artifact ? diffTrees(this.store.files(run.programId, meta.seed.id), this.store.files(run.programId, artifact)) : new Map<string, Buffer | null>();
-    const seedPaths = new Set(artifact ? this.store.files(run.programId, meta.seed.id).keys() : []);
     return {
       run,
       program: { id: meta.id, name: spec.name, objective: spec.objective, direction: spec.direction, unit: spec.unit ?? null, minImprovement: spec.minImprovement },
       gain: promotions.length ? relativeGain(spec.direction, run.bestScore, run.startScore) : 0,
       promotions,
-      endings: endingsOf(this.run(runId)),
+      endings: endingsOf(detail),
       artifact: artifact ? this.store.ref(run.programId, artifact) : null,
-      changes: [...files].map(([path, data]) => ({ path, change: data === null ? ("deleted" as const) : seedPaths.has(path) ? ("changed" as const) : ("added" as const) })).sort((a, b) => a.path.localeCompare(b.path)),
+      changes: artifact ? changesBetween(files(meta.seed.id), files(artifact)) : [],
     };
   }
 
@@ -488,6 +509,10 @@ const summaryOf = (d: RunSummary): RunSummary => ({
   ...(d.cost ? { cost: d.cost } : {}),
   ...(d.coverage ? { coverage: d.coverage } : {}),
 });
+
+function changesBetween(before: FileMap, after: FileMap): FileChange[] {
+  return [...diffTrees(before, after)].map(([path, data]) => ({ path, change: data === null ? ("deleted" as const) : before.has(path) ? ("changed" as const) : ("added" as const) })).sort((a, b) => a.path.localeCompare(b.path));
+}
 
 /** How the workers that finished without a promotion ended, grouped, the commonest first. */
 function endingsOf(detail: RunDetail): Ending[] {
