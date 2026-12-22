@@ -6,8 +6,8 @@ candidate is checked out of band, pruned early when it fails, and promoted only 
 best and verified again. The owner steers from a tabbed desktop UI. Everything runs on the owner's machine and talks
 to model providers only through the accounts the owner connects.
 
-Read this page first, then [`swarm-engine.md`](swarm-engine.md) for the engine and [`workbench.md`](workbench.md)
-for the UI.
+Read this page first, then [`swarm-engine.md`](swarm-engine.md) for the engine, [`workbench.md`](workbench.md)
+for the UI and [`command-line.md`](command-line.md) for the `kestrel` command.
 
 ## Processes
 
@@ -33,6 +33,7 @@ cross-site write, so a web page the owner visits cannot drive agents that run co
 |---|---|
 | `server/swarm/` | The swarm engine: programs, frontier archive and islands, tabu memory, scheduler with leases, sandbox and jail, verifier gate, promotion queue, model cascade and spend ledger. |
 | `server/bridge/` | Agent sessions (`pool.ts`, `pi-manager.ts`, the session kinds in `kinds.ts`), crew runs (`crew-runs.ts`), triggers, providers and model tiers (`providers.ts`, `models.ts`), kernels (`kernel-manager.ts`), the swarm monitor, and `extensions/`: the tools agents call, including `swarm` for the lead and `candidate` for an agent trajectory. |
+| `bin/`, `server/cli/` | The [`kestrel` command](command-line.md). |
 | `server/api/` | REST routes and SQLite for channels, conversations, issues, deliveries, documents and triggers. Workspaces are in `server/workspaces.ts`. |
 | `server/kernel/` | The Python kernel each agent session can start. |
 | `server/claude-bridge.ts` | Chats that run on the official Claude Code CLI under the owner's own login. |
@@ -109,4 +110,5 @@ failing to boot.
 | u28 | Briefs: no two workers side by side are asked for the same thing |
 | u29 | What a worker can try on its own copy before it submits, and what its code cannot reach |
 | u30 | A wave spread over several models, each reserved and charged at its own price |
+| u31 | `kestrel check`: the dry run of a program, and what it says about a verifier that is unsound |
 | u23 | The six workbench surfaces |
