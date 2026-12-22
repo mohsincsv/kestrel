@@ -67,6 +67,7 @@ for (let i = 0; i < 20; i++) {
   if (out.status === "promoted") promoted++;
 }
 check("C4: a no-op, the head with a comment added, is not promoted in any of 20 tries", promoted === 0, outcomes);
+check("nor does any of them take a place on an island", archive.epoch === 1, archive.snapshot().islands[0].elites.map((e) => e.score));
 const win = await queue.submit({ trajectoryId: "seed-to-fast", wave: 1, island: 0, parent: meta.seed, candidate: fast, score: head.score, metrics: {}, changedPaths: ["src/dedupe.mjs"], fingerprint: "seed-to-fast", verified: true, kind: "winner" });
 const archive2 = FrontierArchive.seed({ direction: "minimize", islands: 3, slotsPerIsland: 3, niches: [] }, { artifact: meta.seed, score: 140, metrics: {} }, () => {});
 const queue2 = new PromotionQueue({ runId: "run-real", programId: meta.id, spec, store, archive: archive2, gate, tabu: new TabuMemory({ direction: "minimize", ttlWaves: 5, maxEntries: 10 }), emit: () => {} });

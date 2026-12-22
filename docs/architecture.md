@@ -104,5 +104,6 @@ failing to boot.
 | u22 | The swarm engine over HTTP and SSE, the `swarm` tool, milestones |
 | u24 | The agent worker: the `candidate` tool's confinement, per-call spend reservation, lease and wall clock, on real pi sessions |
 | u25 | What a run cost: time, tokens and money per trajectory, and that they add up to the ledger |
+| u26 | Islands that keep their own verified designs, and a better design that conflicts with the head |
 | u27 | The bundled example, timed for real: noise promotes nothing, a true speedup gets through |
 | u23 | The six workbench surfaces |

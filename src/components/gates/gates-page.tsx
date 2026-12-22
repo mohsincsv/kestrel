@@ -128,8 +128,8 @@ function queueRows(run: RunDetail, events: SwarmEvent[], frontier: FrontierState
     const failedRung = after.find((e) => e.type === "rung-failed");
     const merge = !merged || merged.type !== "merged" ? (item.status === "waiting" ? "Waiting" : "Not needed") : merged.clean ? "Clean" : `Conflict in ${merged.conflicts.join(", ")}`;
     const reverify = failedRung && failedRung.type === "rung-failed" ? `Failed rung ${failedRung.rung}` : after.length ? `Passed ${after.length} of 3 rungs` : item.status === "waiting" ? "Waiting" : "Measured against the head";
-    const outcome = item.status === "promoted" ? `Promoted to ${epochLabel(item.epoch)}` : item.status === "rejected" ? MERGE_REASON[item.reason] ?? item.reason : item.status === "processing" ? "Checking now" : "Waiting its turn";
-    return { item, parent: item.kind === "synthesis" ? "head" : parentEpoch(frontier, all.get(item.trajectoryId)), merge, reverify, outcome, tone: item.status === "promoted" ? "ok" : item.status === "rejected" ? "bad" : item.status === "processing" ? "run" : "idle" };
+    const outcome = item.status === "promoted" ? `Promoted to ${epochLabel(item.epoch)}` : item.status === "rejected" ? `${MERGE_REASON[item.reason] ?? item.reason}${item.kept ? `, kept on island ${item.island + 1}` : ""}` : item.status === "processing" ? "Checking now" : "Waiting its turn";
+    return { item, parent: item.kind === "synthesis" ? "head" : parentEpoch(frontier, all.get(item.trajectoryId)), merge, reverify, outcome, tone: item.status === "promoted" ? "ok" : item.status === "rejected" ? (item.kept ? "idle" : "bad") : item.status === "processing" ? "run" : "idle" };
   });
 }
 

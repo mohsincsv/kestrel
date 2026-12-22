@@ -83,7 +83,7 @@ export class SwarmScheduler {
   /** The minimal state a worker gets for `t`. */
   handoff(t: Trajectory): Handoff {
     const { store, programId, spec, archive, tabu } = this.deps;
-    const parentElite = archive.snapshot().islands[t.island]?.elites.find((e) => e.artifact.id === t.parent.id) ?? archive.head;
+    const parentElite = archive.elite(t.island, t.parent.id) ?? archive.head;
     let budget = TOTAL_TEXT_LIMIT;
     const files = [...store.files(programId, t.parent.id)].sort(([a], [b]) => a.localeCompare(b)).map(([path, data]) => {
       const text = data.length <= FILE_TEXT_LIMIT && data.length <= budget && !data.includes(0) ? data.toString("utf8") : undefined;

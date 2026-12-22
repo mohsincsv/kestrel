@@ -159,7 +159,8 @@ export type Trajectory = TrajectoryBase &
     | { status: "passed"; candidate: ArtifactRef; changedPaths: string[]; fingerprint: string; score: number; metrics: Metrics; results: RungResult[] }
     | { status: "queued"; candidate: ArtifactRef; changedPaths: string[]; fingerprint: string; score: number; metrics: Metrics; results: RungResult[] }
     | { status: "promoted"; candidate: ArtifactRef; epoch: number; score: number; results: RungResult[] }
-    | { status: "rejected"; candidate: ArtifactRef; reason: PromotionRejection; score: number; results: RungResult[] }
+    /** Not promoted. `kept` when it still earned a place on its own island, where later workers can build on it. */
+    | { status: "rejected"; candidate: ArtifactRef; reason: PromotionRejection; kept?: true; score: number; results: RungResult[] }
   );
 
 export type TrajectoryStatus = Trajectory["status"];
@@ -211,6 +212,8 @@ export interface WaveStats {
   passed: number;
   promoted: number;
   rejected: number;
+  /** Of the rejected, how many earned a place on their island. Missing on waves recorded before islands kept them. */
+  kept?: number;
   failed: number;
   abandoned: number;
   /** Rung evaluations this wave, indexed by rung. */
@@ -235,7 +238,7 @@ export interface Wave {
 export type QueueItem =
   | { trajectoryId: string; candidate: ArtifactRef; score: number; island: number; kind: "winner" | "synthesis"; status: "waiting" | "processing" }
   | { trajectoryId: string; candidate: ArtifactRef; score: number; island: number; kind: "winner" | "synthesis"; status: "promoted"; epoch: number }
-  | { trajectoryId: string; candidate: ArtifactRef; score: number; island: number; kind: "winner" | "synthesis"; status: "rejected"; reason: PromotionRejection };
+  | { trajectoryId: string; candidate: ArtifactRef; score: number; island: number; kind: "winner" | "synthesis"; status: "rejected"; reason: PromotionRejection; kept?: true };
 
 export type TabuReason = "rung-failed" | "regression" | "post-merge-failed";
 
@@ -418,7 +421,9 @@ export type SwarmEvent = EventBase &
     | { type: "aspiration"; trajectoryId: string; score: number }
     | { type: "queued"; trajectoryId: string; position: number }
     | { type: "merged"; trajectoryId: string; clean: boolean; conflicts: string[] }
-    | { type: "promoted"; trajectoryId: string; epoch: number; score: number; previousScore: number }
+    /** `whole` when the candidate replaced the head as it stood, because the version merged onto the head did not make it. */
+    | { type: "promoted"; trajectoryId: string; epoch: number; score: number; previousScore: number; whole?: true }
+    | { type: "elite-kept"; trajectoryId: string; island: number; score: number }
     | { type: "promotion-rejected"; trajectoryId: string; reason: PromotionRejection }
     | { type: "synthesis"; trajectoryIds: string[]; outcome: "queued" | "empty" | "failed" | "skipped"; detail?: string }
     | { type: "audit"; trajectoryId: string; pass: boolean; reason: string }

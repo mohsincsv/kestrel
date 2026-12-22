@@ -315,7 +315,7 @@ export class RunExecution {
       const t = scheduler.get(id) as Status<"queued"> | undefined;
       if (o.status === "promoted") promotedThisWave++;
       if (!t) continue;
-      scheduler.move(id, o.status === "promoted" ? { ...scheduler.base(t), status: "promoted", candidate: t.candidate, epoch: o.epoch, score: o.score, results: t.results } : { ...scheduler.base(t), status: "rejected", candidate: t.candidate, reason: o.reason, score: t.score, results: t.results });
+      scheduler.move(id, o.status === "promoted" ? { ...scheduler.base(t), status: "promoted", candidate: t.candidate, epoch: o.epoch, score: o.score, results: t.results } : { ...scheduler.base(t), status: "rejected", candidate: t.candidate, reason: o.reason, ...(o.kept ? { kept: true as const } : {}), score: t.score, results: t.results });
     }
     await this.queue.maintain(wave, settings.migrateEvery, settings.cullEvery);
     this.promotions += promotedThisWave;
@@ -341,6 +341,7 @@ export class RunExecution {
       passed: count("passed", "queued", "promoted", "rejected"),
       promoted: count("promoted"),
       rejected: count("rejected"),
+      kept: ts.filter((t) => t.status === "rejected" && t.kept).length,
       failed: count("failed"),
       abandoned: count("abandoned"),
       evaluations: [evals[0] - before[0], evals[1] - before[1], evals[2] - before[2]],
@@ -376,7 +377,7 @@ export class RunExecution {
     if (!tabu.claim(t.fingerprint)) return prune("duplicate");
     const submittedAt = Date.now();
     const outcome = await gate.evaluate(
-      { trajectoryId: t.id, parent: t.parent, artifact: t.candidate, changedPaths: t.changedPaths, fingerprint: t.fingerprint },
+      { trajectoryId: t.id, island: t.island, parent: t.parent, artifact: t.candidate, changedPaths: t.changedPaths, fingerprint: t.fingerprint },
       {
         tabu,
         onRung: (rung, results) => scheduler.move(t.id, { ...scheduler.base(t), status: "verifying", candidate: t.candidate, changedPaths: t.changedPaths, fingerprint: t.fingerprint, rung, results: [...results] }),
