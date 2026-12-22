@@ -9,7 +9,7 @@ Read this page, then `shared/swarm.ts` (every data shape), then the module you c
 1. **Program.** A folder with an objective, a seed artifact, a verifier ladder and a holdout. The engine copies it under `KESTREL_HOME/programs/<id>/`.
 2. **Run.** One execution of the loop on a program, wave after wave, until a stop reason.
 3. **Wave.** `waveSize` trajectories, at most `concurrency` at a time. Each is claimed with a **lease**: a parent artifact picked from an island, an expiry, and a fencing token that only grows.
-4. **Worker.** A stateless attempt. It gets a handoff (objective, parent files, the parent's verified score and metrics, the tabu list) and an **execroot**, a fresh temp directory holding only the parent artifact. It edits files there and returns. It never sees earlier chats. A program picks its worker: the **patch** worker makes one model completion that returns whole-file edits, and the **agent** worker runs a short pi session that edits the execroot through one confined tool (see "The agent worker").
+4. **Worker.** A stateless attempt. It gets a handoff (objective, parent files, the parent's verified score and metrics, its own **brief**, the tabu list) and an **execroot**, a fresh temp directory holding only the parent artifact. It edits files there and returns. It never sees earlier chats. A program picks its worker: the **patch** worker makes one model completion that returns whole-file edits, and the **agent** worker runs a short pi session that edits the execroot through one confined tool (see "The agent worker").
 5. **Submit.** The scheduler accepts the candidate only if the submission carries the trajectory's current, unexpired token. A hung worker's lease expires and is re-granted at a higher token, so its late submission is refused.
 6. **Gate.** The candidate is stored as a content-addressed artifact, then checked on a frozen copy through rungs 0 (smoke), 1 (deterministic tests and invariants) and 2 (full benchmark). A program can opt in to an adversarial audit after rung 2's command passes (see below). A change to a protected path is rejected before rung 0. Rungs use asynchronous successive halving: a failed rung prunes at once, and a candidate climbs only while it ranks in the top `max(1, floor(n / eta))` of what that rung has seen from its own island this wave. When the wave ends, candidates still waiting are pruned.
 7. **Promotion queue.** Winners go through one at a time, best first. Each is merged onto the current head with a file-level three-way merge, the whole ladder runs again on the merged artifact, and only a green result that beats the head is promoted. Before every promotion rung 2 is read for the head and for the merged candidate, alternately, three times each, and the candidate's median must beat the head's median by the `minImprovement` margin. The write names the epoch it verified against. A regression is rejected and its change fingerprinted into tabu.
@@ -29,6 +29,7 @@ Read this page, then `shared/swarm.ts` (every data shape), then the module you c
 | `change-set.ts` | Diffs, fingerprints and the three-way file merge. |
 | `frontier-archive.ts` | `FrontierArchive`: the head and the epoch; every write is a compare-and-swap on `frontierEpoch`. `IslandPool`: the rules for elites on 3 to 5 islands, optional MAP-Elites niches, ring migration, culling and parent choice. |
 | `tabu-memory.ts` | Fingerprinted failures with a bound, a TTL in waves, in-wave duplicate detection and the aspiration rule. |
+| `briefs.ts` | What each worker of a wave is asked to do differently: its strategy, its angle and the score to aim for. |
 | `scheduler.ts` | Leases, fencing tokens, renewal, reclaim, handoffs and the legal trajectory moves. |
 | `paths.ts` | Path rules shared by artifacts, execroots and the protected-path check: scratch dir, case and Unicode folding, and the limits on a name's length and characters. |
 | `sandbox.ts`, `jail-cli.ts` | Execroots, path confinement, stripped environment, wall-clock kill, the OS jail with its resource limits, the sweep of work directories a dead process left, and `runJailed` for verifier scripts. |
@@ -99,6 +100,24 @@ Every trajectory in a run record has a `cost`, and waves and runs add them up:
 
 `coverage` sits beside the best score, because a run can stop improving while it is still finding new ground, or the other way round. It counts the distinct candidates the verifier has run (`tried`), those that passed every rung (`verified`) and, for a program with niches, how much of the grid is filled. Each wave also records `spendUsd` so far, so both curves can be drawn against time or against money.
 
+## Briefs
+
+Workers that all read the same prompt tend to make the same change. So each trajectory gets a brief, and the engine hands briefs out to keep a wave apart.
+
+| Strategy | What the worker is asked |
+|---|---|
+| `refine` | Keep the parent's approach and improve its weakest part. |
+| `rethink` | Replace the parent's approach with a different one. |
+| `simplify` | Find work the objective does not need, and remove it. |
+| `question` | Drop one thing the parent assumes that the objective does not state. |
+
+- No strategy repeats in a wave until every one has been given out. After that each goes where its island, then the run, has seen it least.
+- `angles` are the program's own ideas of where to look. They are spread the same way against the strategies, so a long run works through the pairs.
+- The goal is a verified score to aim for. `refine` is asked for a small step and `rethink` for a large one, and every goal clears `minImprovement`. A goal needs an end to aim at: the program's `target`, or zero for a score that should fall. A rising score with no `target` gets no goal, because it may have a ceiling nobody named.
+- A brief is only advice. The verifier judges every candidate the same way, whatever its worker was asked.
+
+The brief is on the trajectory's record, so a finished run shows which strategies earned its promotions.
+
 ## Writing a program
 
 A program folder holds `program.json`, `seed/`, `verifier/` and, optionally, `holdout/`. `examples/programs/faster-dedupe/` is a complete one: make a JavaScript function faster without changing what it returns.
@@ -121,10 +140,11 @@ A program folder holds `program.json`, `seed/`, `verifier/` and, optionally, `ho
 ```
 
 - `worker` (optional, `"patch"` or `"agent"`, default `"patch"`) picks who does a trajectory's work. The bundled example uses the patch worker, which costs one call per trajectory. `"agent"` costs several, so use it for a program whose change needs reading and trying more than one file.
-- `direction` says whether a higher or lower score is better. `unit` (optional, up to 24 characters) names what the score is measured in, and the workbench writes it after every score. `target` is optional and ends a run early.
+- `direction` says whether a higher or lower score is better. `unit` (optional, up to 24 characters) names what the score is measured in, and the workbench writes it after every score. `target` is optional and ends a run early. Set it when a rising score has a ceiling, so workers get a score to aim for.
 - `protectedPaths` lists artifact paths workers may not change. Put any tests that ship inside the artifact here.
 - `minImprovement` (optional, 0 to 1) is the smallest relative gain over the head that counts. Set it above the noise left after the median of three paired readings. At 0 any better median is a promotion.
 - `audit` (optional, `true` or `{ "maxBytes": n }`) opts in to the audit described below.
+- `angles` (optional) are up to 16 one-line places to look, spread over a wave's workers. Workers read them, so never name anything the holdout hides. `strategies` (optional) limits which strategies a wave uses, all four by default.
 - `niches` (optional) are up to three metric axes the archive bins into MAP-Elites cells.
 - `run` sets defaults for the run settings (`waves`, `waveSize`, `concurrency`, `eta`, `leaseMs`, `maxAttempts`, `stopAfterStagnantWaves`, `migrateEvery`, `cullEvery`, `tabuTtlWaves`, `tabuMaxEntries`, `runCapUsd`). Out-of-range values and unknown keys are rejected with a message naming the setting.
 
@@ -218,7 +238,7 @@ The lead agent has a `swarm` tool (`server/bridge/extensions/swarm.ts`) to list 
 
 ## Tests
 
-`scripts/e2e/u21-swarm-engine.ts` runs the engine in process with a manual clock, a mock model and mock workers, against the real sandbox, gate and rung scripts. Its `hardening` sections each reproduce one failure an adversarial review found and check that it no longer works. `scripts/e2e/u22-swarm-stack.ts` runs the whole stack over HTTP with the scripted fake model, including the lead's `swarm` tool and the feed milestones. `scripts/e2e/u24-agent-worker.ts` checks the agent worker in process (the candidate tool's confinement, the lease, the wall clock, the spend meter) and then through real pi sessions on the pool with scripted tool calls. `scripts/e2e/u25-run-costs.ts` checks that a run's costs add up to its ledger. `scripts/e2e/u26-islands.ts` checks that islands keep and build on their own designs, and `scripts/e2e/u27-example-noise.ts` times the bundled example for real, so it takes a few minutes. `scripts/e2e/u23-workbench.ts` drives the workbench in a browser.
+`scripts/e2e/u21-swarm-engine.ts` runs the engine in process with a manual clock, a mock model and mock workers, against the real sandbox, gate and rung scripts. Its `hardening` sections each reproduce one failure an adversarial review found and check that it no longer works. `scripts/e2e/u22-swarm-stack.ts` runs the whole stack over HTTP with the scripted fake model, including the lead's `swarm` tool and the feed milestones. `scripts/e2e/u24-agent-worker.ts` checks the agent worker in process (the candidate tool's confinement, the lease, the wall clock, the spend meter) and then through real pi sessions on the pool with scripted tool calls. `scripts/e2e/u25-run-costs.ts` checks that a run's costs add up to its ledger. `scripts/e2e/u26-islands.ts` checks that islands keep and build on their own designs. `scripts/e2e/u28-briefs.ts` checks that a wave's workers get different briefs. `scripts/e2e/u27-example-noise.ts` times the bundled example for real, so it takes a few minutes. `scripts/e2e/u23-workbench.ts` drives the workbench in a browser.
 
 ## Limits to know
 

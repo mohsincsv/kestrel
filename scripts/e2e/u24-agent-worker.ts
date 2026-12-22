@@ -60,7 +60,7 @@ const { meta, spec } = store.create(join(work, "example"), 0);
   const runner = new SandboxRunner({ denyPaths: [work], jail: "none", base: join(work, "exec") });
   const box = runner.create(store.files(meta.id, meta.seed.id));
   const { cascade } = runCascade(1);
-  const handoff = { trajectoryId: "run-u24-w1-t0", objective: "o", direction: "minimize" as const, protectedPaths: ["tests"], parent: meta.seed, parentScore: 1, parentMetrics: {}, tabu: [], files: [] };
+  const handoff = { trajectoryId: "run-u24-w1-t0", objective: "o", direction: "minimize" as const, protectedPaths: ["tests"], parent: meta.seed, parentScore: 1, parentMetrics: {}, brief: { strategy: "refine" as const }, tabu: [], files: [] };
   const ctl = new AbortController();
   const access = { handoff, sandbox: box, signal: ctl.signal, meter: new SessionMeter(cascade, "run-u24", 3), renew: () => true, changes: 0 };
   const wrote = runCandidateAction(access, { action: "write", path: "src/new.mjs", content: "export const n = 1;\n" });

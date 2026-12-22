@@ -1,4 +1,4 @@
-import { type AuditSpec, type Direction, type NicheSpec, type ProgramSpec, type RungSpec, type RunSettings, WORKER_KINDS, type WorkerKind } from "../../shared/swarm.js";
+import { type AuditSpec, type Direction, type NicheSpec, type ProgramSpec, type RungSpec, type RunSettings, STRATEGIES, type Strategy, WORKER_KINDS, type WorkerKind } from "../../shared/swarm.js";
 
 export class SpecError extends Error {
   constructor(readonly problems: string[]) {
@@ -117,6 +117,14 @@ function parseNiches(problems: string[], raw: unknown): NicheSpec[] {
   return out;
 }
 
+/** A list of distinct strings that `ok` accepts, trimmed. */
+function parseWords(problems: string[], where: string, raw: unknown, max: number, ok: (word: string) => boolean, want: string): string[] | undefined {
+  if (raw === undefined) return undefined;
+  const words = Array.isArray(raw) ? raw.map((w) => (typeof w === "string" ? w.trim() : "")) : [];
+  if (!words.length || words.length > max || new Set(words).size !== words.length || !words.every((w) => w && ok(w))) problems.push(`${where} must list 1 to ${max} different ${want}`);
+  return words;
+}
+
 export const DEFAULT_AUDIT_BYTES = 128 * 1024;
 
 function parseAudit(problems: string[], raw: unknown): AuditSpec | null {
@@ -160,9 +168,11 @@ export function parseProgramSpec(raw: unknown): ProgramSpec {
   const islands = intField(problems, "islands", raw.islands, [3, 5]) ?? 3;
   const slotsPerIsland = intField(problems, "slotsPerIsland", raw.slotsPerIsland, [1, 8]) ?? 4;
   const niches = parseNiches(problems, raw.niches);
+  const strategies = parseWords(problems, "strategies", raw.strategies, STRATEGIES.length, (w) => STRATEGIES.includes(w as Strategy), `strategies out of ${STRATEGIES.join(", ")}`) ?? [...STRATEGIES];
+  const angles = parseWords(problems, "angles", raw.angles, 16, (w) => w.length <= 200 && !/[\r\n]/.test(w), "angles, each one line of at most 200 characters") ?? [];
   const run = parseRunSettings(raw.run, "run", problems);
   if (problems.length) throw new SpecError(problems);
-  return { name, objective, direction: direction!, worker: worker as WorkerKind, ...(unit ? { unit } : {}), ...(raw.target === undefined ? {} : { target: raw.target as number }), rungs, minImprovement: minImprovement as number, audit, protectedPaths, islands, slotsPerIsland, niches, run };
+  return { name, objective, direction: direction!, worker: worker as WorkerKind, ...(unit ? { unit } : {}), ...(raw.target === undefined ? {} : { target: raw.target as number }), rungs, minImprovement: minImprovement as number, audit, protectedPaths, islands, slotsPerIsland, niches, strategies: strategies as Strategy[], angles, run };
 }
 
 export function slugify(name: string): string {

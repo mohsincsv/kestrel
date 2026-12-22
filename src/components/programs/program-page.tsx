@@ -97,6 +97,10 @@ function SpecPanel({ program }: { program: ProgramDetail }) {
         </Spec>
         <Spec label="Protected paths">{spec.protectedPaths.length ? <span className="k-num">{spec.protectedPaths.join(", ")}</span> : <span className="k-meta">None. Workers may change any file.</span>}</Spec>
         <Spec label="Worker">{spec.worker === "agent" ? "An agent session per trajectory, editing through a confined tool" : "One completion per trajectory, returning file edits"}</Spec>
+        <Spec label="Search">
+          Each wave is spread over {spec.strategies.length === 1 ? "one strategy" : `${spec.strategies.length} strategies`}: {spec.strategies.join(", ")}
+          {spec.angles.length > 0 && <span className="block text-muted-foreground">Angles: {spec.angles.join("; ")}</span>}
+        </Spec>
         <Spec label="Islands">
           <span className="k-num">{spec.islands} islands, {spec.slotsPerIsland} elites each</span>
         </Spec>

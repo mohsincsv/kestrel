@@ -1,8 +1,7 @@
-import type { Metrics } from "../../shared/swarm.js";
 import { type CallTicket, type ModelCascade, SpendCapError } from "./model-cascade.js";
 import type { Sandbox } from "./sandbox.js";
 import type { Handoff } from "./scheduler.js";
-import { WorkerError } from "./workers.js";
+import { taskText, WorkerError } from "./workers.js";
 
 // What an agent trajectory's session may touch. The session has no built-in tools: its one tool, `candidate`, acts on the
 // trajectory's execroot only through the sandbox's confined file API, and its model calls are metered one by one through the cascade.
@@ -155,19 +154,12 @@ export function runCandidateAction(access: TrajectoryAccess, req: CandidateReque
   return fail(`Unknown action ${JSON.stringify(req.action)}.`);
 }
 
-const fmt = (m: Metrics) => Object.entries(m).map(([k, v]) => `${k}=${v}`).join(", ") || "none";
-
 /** The session's system prompt: the handoff and nothing else, no chat log and no notes. */
 export function agentPrompt(h: Handoff, maxTurns: number): string {
-  const goal = h.direction === "maximize" ? "raise" : "lower";
   return [
     "You are a Kestrel swarm worker. #kestrel-swarm agent",
-    `Trajectory: ${h.trajectoryId}`,
-    `Objective: ${h.objective}`,
-    `Your parent artifact scores ${h.parentScore} (metrics: ${fmt(h.parentMetrics)}). Make one focused change that should ${goal} the verified score. A separate verifier you cannot see checks it.`,
-    h.protectedPaths.length ? `Never change these paths, the change would be rejected: ${h.protectedPaths.join(", ")}` : "",
-    h.tabu.length ? `Already ruled out, so do not repeat these changes:\n${h.tabu.map((t) => `- ${t.reason}${t.rung === undefined ? "" : ` at rung ${t.rung}`}: ${t.paths.join(", ")}`).join("\n")}` : "",
+    ...taskText(h),
     `Your one tool is \`candidate\`. It reads, writes, lists and deletes files in your own copy of the parent artifact, with paths relative to its root. A write replaces the whole file. You have ${maxTurns} model calls in all, so read what you need, write the new files, then reply with one line saying what you changed and stop.`,
     `Parent files:\n${h.files.map((f) => `${f.path} (${f.bytes} bytes)`).join("\n")}`,
-  ].filter(Boolean).join("\n\n");
+  ].join("\n\n");
 }

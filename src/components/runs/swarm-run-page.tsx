@@ -12,7 +12,7 @@ import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { Meter } from "../ui/meter.js";
 import { Loading, Notice, Page, PageHeading, Panel, Stat, StatStrip } from "../ui/page.js";
-import { describe, type EventTone, workerLabel } from "./event-words.js";
+import { describe, type EventTone, STRATEGY, workerLabel } from "./event-words.js";
 import { useRunLive } from "./use-run-live.js";
 
 const RunGraphStage = lazy(() => import("../swarm/run-graph-stage.js"));
@@ -78,6 +78,16 @@ function TrajectoryPanel({ trajectory, onClose }: { trajectory: Trajectory; onCl
           <dd>{trajectory.status}</dd>
           <dt className="k-label">Wave and island</dt>
           <dd className="k-num">wave {trajectory.wave}, island {trajectory.island + 1}, try {trajectory.attempt}</dd>
+          {trajectory.brief && (
+            <>
+              <dt className="k-label">Asked to</dt>
+              <dd data-brief={trajectory.brief.strategy}>
+                {STRATEGY[trajectory.brief.strategy]}
+                {trajectory.brief.goal !== undefined && <span className="k-num">, aiming for {fmtScore(trajectory.brief.goal)}</span>}
+                {trajectory.brief.angle && <span className="block text-muted-foreground">{trajectory.brief.angle}</span>}
+              </dd>
+            </>
+          )}
           <dt className="k-label">Rungs passed</dt>
           <dd className="k-num">{rungsPassed(trajectory)} of 3</dd>
           {paths.length > 0 && (
