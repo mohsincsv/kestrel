@@ -74,7 +74,9 @@ export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
     case "merged":
       return { text: e.clean ? `Worker ${workerLabel(e.trajectoryId)}'s change merged onto the head cleanly.` : `Worker ${workerLabel(e.trajectoryId)}'s change conflicts with the head in ${e.conflicts.join(", ")}.`, tone: e.clean ? "ok" : "warn" };
     case "promoted":
-      return { text: `Promoted: worker ${workerLabel(e.trajectoryId)} moved the head to ${epochLabel(e.epoch)}, score ${fmtScore(e.score)}, from ${fmtScore(e.previousScore)}.`, tone: "frontier" };
+      return { text: `Promoted: worker ${workerLabel(e.trajectoryId)} moved the head to ${epochLabel(e.epoch)}, score ${fmtScore(e.score)}, from ${fmtScore(e.previousScore)}${e.whole ? ", replacing the old head whole" : ""}.`, tone: "frontier" };
+    case "elite-kept":
+      return { text: `Worker ${workerLabel(e.trajectoryId)}'s design earned a place on island ${e.island + 1} with score ${fmtScore(e.score)}.`, tone: "ok" };
     case "promotion-rejected":
       return { text: `Worker ${workerLabel(e.trajectoryId)} was not promoted: ${PROMOTION[e.reason]}.`, tone: "bad" };
     case "synthesis":
@@ -86,7 +88,7 @@ export function describe(e: SwarmEvent): { text: string; tone: EventTone } {
     case "cascade-escalated":
       return { text: `No promotion for a while, so exploring moves from the ${e.from} tier to the ${e.to} tier.`, tone: "warn" };
     case "wave-ended":
-      return { text: `Wave ${e.wave} ended: ${e.stats.promoted} promoted, ${e.stats.passed} passed, ${e.stats.pruned} dropped, ${e.stats.rejected} rejected. Best score ${fmtScore(e.stats.bestScore)} at ${epochLabel(e.stats.epoch)}.`, tone: "info" };
+      return { text: `Wave ${e.wave} ended: ${e.stats.promoted} promoted, ${e.stats.passed} passed, ${e.stats.pruned} dropped, ${e.stats.rejected} rejected${e.stats.kept ? ` (${e.stats.kept} kept on an island)` : ""}. Best score ${fmtScore(e.stats.bestScore)} at ${epochLabel(e.stats.epoch)}.`, tone: "info" };
     case "run-stopped":
       return { text: `Run stopped: ${STOP_REASON[e.reason]}.${e.detail ? ` ${e.detail}` : ""}`, tone: e.reason === "error" ? "bad" : "info" };
   }

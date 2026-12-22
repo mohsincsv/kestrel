@@ -61,23 +61,32 @@ export class IslandPool {
     return isBetter(this.cfg.direction, a, b);
   }
 
-  /** Places `elite` on `island`, keeping the island's best `slotsPerIsland` and the best elite of each niche cell. */
-  insert(island: Island, elite: Elite): void {
+  private rank(island: Island, elite: Elite): boolean {
     const same = island.elites.findIndex((e) => e.artifact.id === elite.artifact.id);
     if (same >= 0) {
-      if (!this.better(elite.score, island.elites[same].score)) return;
+      if (!this.better(elite.score, island.elites[same].score)) return false;
       island.elites.splice(same, 1);
     }
-    const niche = nicheKey(this.cfg.niches, elite.metrics);
-    const placed: Elite = niche ? { ...elite, niche } : elite;
-    island.elites.push(placed);
+    island.elites.push(elite);
     island.elites.sort((a, b) => (a.score === b.score ? a.epoch - b.epoch : this.better(a.score, b.score) ? -1 : 1));
     island.elites.splice(this.cfg.slotsPerIsland);
-    if (niche) {
-      const cell = island.niches.find((n) => n.key === niche);
-      if (!cell) island.niches.push({ key: niche, elite: placed });
-      else if (this.better(placed.score, cell.elite.score)) cell.elite = placed;
-    }
+    return island.elites.includes(elite);
+  }
+
+  /**
+   * Places `elite` on `island`: among its best `slotsPerIsland`, unless `cellOnly`, and in its niche cell when it is the best
+   * there. False when it earned neither.
+   */
+  insert(island: Island, elite: Elite, cellOnly = false): boolean {
+    const niche = nicheKey(this.cfg.niches, elite.metrics);
+    const placed: Elite = niche ? { ...elite, niche } : elite;
+    const ranked = !cellOnly && this.rank(island, placed);
+    if (!niche) return ranked;
+    const cell = island.niches.find((n) => n.key === niche);
+    if (!cell) island.niches.push({ key: niche, elite: placed });
+    else if (this.better(placed.score, cell.elite.score)) cell.elite = placed;
+    else return ranked;
+    return true;
   }
 
   /** Copies each island's best elite onto the next island in the ring. Returns how many copies landed. */
@@ -202,6 +211,24 @@ export class FrontierArchive {
       return true;
     });
     return this.state.head;
+  }
+
+  /**
+   * Gives a verified design that did not become the head a place on its own island. False, writing nothing, when the island
+   * already holds better ones. `climbed` says it beats the design it was made from: without that it can only fill a niche cell,
+   * so copies that tie cannot crowd out designs that differ.
+   */
+  keep(expectedEpoch: number, input: Omit<PromotionInput, "over">, climbed: boolean): boolean {
+    return this.write(expectedEpoch, (next) => {
+      const island = next.islands[input.island] ?? next.islands[0];
+      return this.pool.insert(island, { ...input, epoch: next.epoch + 1, island: island.index }, !climbed);
+    });
+  }
+
+  /** The elite `artifactId` is on `island`, ranked or in a niche cell. */
+  elite(island: number, artifactId: string): Elite | undefined {
+    const isl = this.state.islands[island];
+    return isl?.elites.find((e) => e.artifact.id === artifactId) ?? isl?.niches.find((n) => n.elite.artifact.id === artifactId)?.elite;
   }
 
   /** Copies each island's best elite onto the next island in the ring. Returns how many copies landed. */

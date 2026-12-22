@@ -363,11 +363,12 @@ const winnerOf = (fx: ReturnType<typeof fixture>, edit: Record<string, string>, 
   const [oa, ob, og] = await Promise.all([queue.submit(A), queue.submit(B), queue.submit(G)]);
   check("a winner built on the head is promoted at the next epoch", oa.status === "promoted" && oa.epoch === 2, oa);
   check("a merged winner that scores below the head after re-verification is rejected as a regression", ob.status === "rejected" && ob.reason === "regression", ob);
+  check("it keeps a place on its island, which is its own write to the archive", ob.status === "rejected" && ob.kept === true, ob);
   check("the regressing change is fingerprinted into tabu", tabu.has(B.fingerprint) && tabu.list().some((e) => e.reason === "regression"));
-  check("a clean merge that re-verifies green and beats the head is promoted", og.status === "promoted" && og.epoch === 3 && archive.head.score === 85 && archive.epoch === 3, og);
+  check("a clean merge that re-verifies green and beats the head is promoted", og.status === "promoted" && og.epoch === 4 && archive.head.score === 85 && archive.head.epoch === 4, og);
   check("the ladder re-ran on each merged artifact, and rung 2 was read three times for the head and three for the candidate before each promotion", gate.reverifications.join() === "2,2,20", gate.reverifications);
   const ev = fx.events.filter((e) => ["queued", "promoted", "promotion-rejected"].includes(e.type)).map((e) => (e.type === "queued" ? `q${e.position}` : e.type === "promoted" ? `p${e.epoch}` : e.type === "promotion-rejected" ? e.reason : ""));
-  check("winners are queued in order and handled one at a time", ev.slice(0, 3).join() === "q0,q1,q2" && ev.slice(3).join() === "p2,regression,p3", ev);
+  check("winners are queued in order and handled one at a time", ev.slice(0, 3).join() === "q0,q1,q2" && ev.slice(3).join() === "p2,regression,p4", ev);
   const merged = fx.store.files(fx.meta.id, archive.head.artifact.id);
   check("the promoted head is the merge of both changes", merged.get("a.txt")?.toString() === "60\n" && merged.get("c.txt")?.toString() === "25\n");
   const C = winnerOf(fx, { "a.txt": "30\n" }, 30, "C");
@@ -403,7 +404,7 @@ const winnerOf = (fx: ReturnType<typeof fixture>, edit: Record<string, string>, 
   const { outcomes } = await q.settleWave([winnerOf(fx, { "a.txt": "60\n" }, 60, "X"), winnerOf(fx, { "b.txt": "60\n" }, 60, "Y")], 1);
   const syn = outcomes.get("run-s-w1-syn");
   check("a winner that cannot be promoted on its own sends the wave to synthesis", calls.length === 1 && calls[0].leftovers.join() === "Y" && calls[0].headA === "60\n", calls);
-  check("the synthesized result goes through the same queue and is promoted after re-verification", syn?.status === "promoted" && archive.head.score === 90 && archive.epoch === 3 && fx.events.some((e) => e.type === "synthesis" && e.outcome === "queued"), { syn, head: archive.head.score });
+  check("the synthesized result goes through the same queue and is promoted after re-verification", syn?.status === "promoted" && archive.head.score === 90 && archive.head.epoch === 4 && fx.events.some((e) => e.type === "synthesis" && e.outcome === "queued"), { syn, head: archive.head.score });
   const q2 = mk("run-s2");
   await q2.settleWave([winnerOf(fx, { "c.txt": "99\n" }, 99, "solo")], 2);
   check("a lone winner never triggers synthesis", calls.length === 1);
@@ -523,8 +524,8 @@ const patchOf = (path: string, content: string) => `<<<<FILE ${path}\n${content}
   let modelCalls = 0;
   const plan: Record<number, (wave: number) => string> = {
     0: (w) => (w === 1 ? patchOf("a.txt", "80") : patchOf("c.txt", "20")),
-    1: () => patchOf("b.txt", "70"),
-    2: (w) => (w === 1 ? patchOf("tests/guard.txt", "tampered") : patchOf("b.txt", "70")),
+    1: (w) => patchOf("b.txt", w === 1 ? "70" : "71"),
+    2: (w) => (w === 1 ? patchOf("tests/guard.txt", "tampered") : patchOf("b.txt", "71")),
     3: () => patchOf("a.txt", "-1"),
   };
   const modelClient: ModelClient = {
@@ -770,7 +771,7 @@ await guard("case folding", async () => {
   const q = new PromotionQueue({ runId: "run-case", programId: fx.meta.id, spec: fx.spec, store: fx.store, archive, gate: fx.gate({ concurrency: 2 }), tabu, synthesizer, emit: fx.emit });
   const { outcomes } = await q.settleWave([winnerOf(fx, { "a.txt": "60\n" }, 60, "X"), winnerOf(fx, { "b.txt": "60\n" }, 60, "Y")], 1);
   const headFiles = fx.store.files(fx.meta.id, archive.head.artifact.id);
-  check("a synthesis that reaches a protected path through another case is not promoted", ![...outcomes.keys()].some((k) => k.endsWith("-syn")) && headFiles.get("tests/guard.txt")?.toString() === "do not touch\n" && !headFiles.has("Tests/guard.txt") && archive.epoch === 2, { keys: [...outcomes.keys()], files: [...headFiles.keys()] });
+  check("a synthesis that reaches a protected path through another case is not promoted", ![...outcomes.keys()].some((k) => k.endsWith("-syn")) && headFiles.get("tests/guard.txt")?.toString() === "do not touch\n" && !headFiles.has("Tests/guard.txt") && archive.head.epoch === 2, { keys: [...outcomes.keys()], files: [...headFiles.keys()] });
   check("the owner is told the synthesis failed", fx.events.some((e) => e.type === "synthesis" && e.outcome === "failed"));
 });
 
@@ -1077,7 +1078,7 @@ await guard("noise margin", async () => {
   const queue = new PromotionQueue({ runId: "run-noise", programId: fx.meta.id, spec: fx.spec, store: fx.store, archive, gate: fx.gate(), tabu, emit: fx.emit });
   const lucky = winnerOf(fx, { "notes.txt": "a comment\n" }, 60, "lucky");
   const first = await queue.submit(lucky);
-  check("C4: a candidate whose wave reading was 40 percent under the head, and whose fresh readings beside the head's say the same as the head, is not promoted", first.status === "rejected" && first.reason === "no-improvement" && archive.epoch === 1, first);
+  check("C4: a candidate whose wave reading was 40 percent under the head, and whose fresh readings beside the head's say the same as the head, is not promoted", first.status === "rejected" && first.reason === "no-improvement" && !first.kept && archive.epoch === 1, first);
   const lucky2 = winnerOf(fx, { "notes.txt": "another comment\n" }, 106, "unlucky", { score: 106 });
   const second = await queue.submit(lucky2);
   check("C4: a candidate whose wave reading was worse than the head's is judged on fresh readings too, and a tie is no-improvement, not a tabu entry", second.status === "rejected" && second.reason === "no-improvement" && !tabu.has(lucky2.fingerprint), second);

@@ -1,4 +1,4 @@
-import type { ArtifactRef, Metrics, PromotionRejection, QueueItem, SwarmEventInput } from "../../shared/swarm.js";
+import type { ArtifactRef, Metrics, PromotionRejection, QueueItem, SwarmEventInput, TabuReason } from "../../shared/swarm.js";
 import { applyChanges, changedPaths, diffTrees, fingerprint, isProtected, merge3 } from "./change-set.js";
 import { type FrontierArchive, StaleEpochError } from "./frontier-archive.js";
 import type { ProgramStore } from "./program-store.js";
@@ -23,7 +23,21 @@ export interface Winner {
   kind: "winner" | "synthesis";
 }
 
-export type QueueOutcome = { status: "promoted"; epoch: number; score: number } | { status: "rejected"; reason: PromotionRejection; detail?: string };
+type Promoted = { status: "promoted"; epoch: number; score: number };
+export type QueueOutcome = Promoted | { status: "rejected"; reason: PromotionRejection; detail?: string; /** It earned a place on its island all the same. */ kept?: true };
+
+/** One try at the head. A try that failed says what it taught, and whether the winner itself is still a sound design. */
+interface Miss {
+  status: "missed";
+  reason: PromotionRejection;
+  detail?: string;
+  /** What to remember about the winner's change, unless a later try promotes it. */
+  lesson?: { reason: TabuReason; note: string; rung?: 0 | 1 | 2 };
+  /** False when the winner itself failed, holds nothing the head lacks, or was never judged. */
+  sound: boolean;
+  /** The winner's own score and the head's, read side by side, when this try took them. */
+  readings?: { own: number; head: number };
+}
 
 /** An outcome with how long the queue worked on the winner, not counting its wait behind others. */
 export type SettledOutcome = QueueOutcome & { ms: number };
@@ -46,10 +60,13 @@ const MAX_ITEMS = 200;
 const PAIRS = 3;
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const COMBINABLE: readonly PromotionRejection[] = ["merge-conflict", "post-merge-failed", "regression"];
+/** The run ended or the frontier moved under the try, so nothing more can be decided about the winner. */
+const FINAL: readonly PromotionRejection[] = ["stopped", "stale-epoch"];
 
 /**
  * The only writer of the frontier. Winners are handled strictly one at a time: merged onto the head as it is now, re-verified
- * on the merged artifact, and promoted only when green and better than the head.
+ * on the merged artifact, and promoted only when green and better than the head. When the merge does not make it, a winner that
+ * scored better than the head is tried again as it stands. A sound winner that still loses can take a place on its own island.
  */
 export class PromotionQueue {
   private tail: Promise<unknown> = Promise.resolve();
@@ -75,7 +92,7 @@ export class PromotionQueue {
       this.items[slot()] = { ...item, status: "processing" };
       const started = Date.now();
       const outcome = await this.process(w);
-      this.items[slot()] = outcome.status === "promoted" ? { ...item, status: "promoted", epoch: outcome.epoch } : { ...item, status: "rejected", reason: outcome.reason };
+      this.items[slot()] = outcome.status === "promoted" ? { ...item, status: "promoted", epoch: outcome.epoch } : { ...item, status: "rejected", reason: outcome.reason, ...(outcome.kept ? { kept: true as const } : {}) };
       return { ...outcome, ms: Date.now() - started };
     });
   }
@@ -90,9 +107,9 @@ export class PromotionQueue {
     });
   }
 
-  private reject(w: Winner, reason: PromotionRejection, detail?: string): QueueOutcome {
+  private reject(w: Winner, { reason, detail }: Pick<Miss, "reason" | "detail">, kept = false): QueueOutcome {
     this.deps.emit({ type: "promotion-rejected", trajectoryId: w.trajectoryId, reason });
-    return { status: "rejected", reason, detail };
+    return { status: "rejected", reason, detail, ...(kept ? { kept: true as const } : {}) };
   }
 
   /**
@@ -113,30 +130,49 @@ export class PromotionQueue {
   }
 
   private async process(w: Winner): Promise<QueueOutcome> {
-    const { store, programId, archive, gate, tabu, emit, signal } = this.deps;
-    if (signal?.aborted) return this.reject(w, "stopped");
+    const { archive, tabu, emit, runId, signal } = this.deps;
+    if (signal?.aborted) return this.reject(w, { reason: "stopped" });
+    const merged = await this.tryMerged(w);
+    if (merged.status === "promoted") return merged;
+    if (FINAL.includes(merged.reason)) return this.reject(w, merged);
+    let { readings, sound } = merged;
+    // The head's own changes may be what held the merge back. Readings of the winner alone are taken only when it scored better.
+    if (sound && !readings && this.clears(w.score, archive.head.score, true)) {
+      const whole = await this.tryAt(w, w.candidate, w.metrics, archive.epoch, true);
+      if (whole.status === "promoted") return whole;
+      if (FINAL.includes(whole.reason)) return this.reject(w, whole);
+      ({ readings, sound } = whole);
+    }
+    if (merged.lesson) tabu.add(w.fingerprint, merged.lesson.reason, w.changedPaths, merged.lesson.note, merged.lesson.rung);
+    const elite = { artifact: w.candidate, score: readings?.own ?? w.score, metrics: w.metrics, island: w.island, parent: w.parent.id, runId, wave: w.wave };
+    const from = w.parent.id === archive.head.artifact.id ? (readings?.head ?? archive.head.score) : archive.elite(w.island, w.parent.id)?.score;
+    const kept = sound && archive.keep(archive.epoch, elite, from === undefined || this.clears(elite.score, from, true));
+    if (kept) emit({ type: "elite-kept", trajectoryId: w.trajectoryId, island: w.island, score: elite.score });
+    return this.reject(w, merged, kept);
+  }
+
+  /** Tries the winner's change on top of the head as it is now. */
+  private async tryMerged(w: Winner): Promise<Promoted | Miss> {
+    const { store, programId, archive, gate, emit } = this.deps;
     const head = archive.head;
     const epoch = archive.epoch;
     let merged = w.candidate;
     if (w.parent.id !== head.artifact.id) {
       const result = merge3(store.files(programId, w.parent.id), store.files(programId, head.artifact.id), store.files(programId, w.candidate.id));
       emit({ type: "merged", trajectoryId: w.trajectoryId, clean: result.conflicts.length === 0, conflicts: result.conflicts });
-      if (result.conflicts.length) return this.reject(w, "merge-conflict", result.conflicts.join(", "));
+      if (result.conflicts.length) return { status: "missed", reason: "merge-conflict", detail: result.conflicts.join(", "), sound: w.verified };
       merged = store.putFiles(programId, result.files);
-      if (merged.id === head.artifact.id) return this.reject(w, "no-improvement", "the head already contains these changes");
+      if (merged.id === head.artifact.id) return { status: "missed", reason: "no-improvement", detail: "the head already contains these changes", sound: false };
     } else emit({ type: "merged", trajectoryId: w.trajectoryId, clean: true, conflicts: [] });
 
-    if (merged.id !== w.candidate.id || !w.verified) {
-      const ladder = await gate.verifyLadder(merged, head.artifact, w.trajectoryId);
-      if (!ladder.pass) {
-        if (ladder.cause === "stopped") return this.reject(w, "stopped");
-        const failure = ladder.results.at(-1)!;
-        if (ladder.cause === "failed") tabu.add(w.fingerprint, "post-merge-failed", w.changedPaths, `failed rung ${ladder.rung} after merging onto the head${failure.note ? `: ${failure.note}` : ""}`, ladder.rung);
-        return this.reject(w, "post-merge-failed", `rung ${ladder.rung}`);
-      }
-      return this.promote(w, merged, ladder.metrics, epoch);
-    }
-    return this.promote(w, merged, w.metrics, epoch);
+    const own = merged.id === w.candidate.id;
+    if (own && w.verified) return this.tryAt(w, merged, w.metrics, epoch);
+    const ladder = await gate.verifyLadder(merged, head.artifact, w.trajectoryId);
+    if (ladder.pass) return this.tryAt(w, merged, ladder.metrics, epoch);
+    if (ladder.cause === "stopped") return { status: "missed", reason: "stopped", sound: false };
+    const failure = ladder.results.at(-1)!;
+    const note = `failed rung ${ladder.rung} after merging onto the head${failure.note ? `: ${failure.note}` : ""}`;
+    return { status: "missed", reason: "post-merge-failed", detail: `rung ${ladder.rung}`, sound: w.verified && !own, ...(ladder.cause === "failed" ? { lesson: { reason: "post-merge-failed", note, rung: ladder.rung } } : {}) };
   }
 
   private clears(score: number, reference: number, better: boolean): boolean {
@@ -146,34 +182,34 @@ export class PromotionQueue {
     return margin > 0 ? (spec.direction === "maximize" ? a - b > margin : b - a > margin) : archive.better(a, b);
   }
 
-  /** Decides on fresh paired readings of the head and the merged candidate, never on the scores recorded earlier under other load. */
-  private async promote(w: Winner, merged: ArtifactRef, metrics: Metrics, epoch: number): Promise<QueueOutcome> {
-    const { archive, tabu, emit, runId } = this.deps;
+  /** Decides on fresh paired readings of the head and `artifact`, never on the scores recorded earlier under other load. */
+  private async tryAt(w: Winner, artifact: ArtifactRef, metrics: Metrics, epoch: number, whole = false): Promise<Promoted | Miss> {
+    const { archive, emit, runId } = this.deps;
+    const own = artifact.id === w.candidate.id;
+    const miss = (reason: PromotionRejection, detail: string, rest: Partial<Miss> = {}): Miss => ({ status: "missed", reason, detail, sound: w.verified, ...rest });
     let readings;
     try {
-      readings = await this.pairedReadings(archive.head.artifact, merged);
+      readings = await this.pairedReadings(archive.head.artifact, artifact);
     } catch (err) {
-      if (err instanceof RunAbortedError) return this.reject(w, "stopped");
+      if (err instanceof RunAbortedError) return { status: "missed", reason: "stopped", sound: false };
       throw err;
     }
     if ("failed" in readings) {
-      if (readings.failed === "candidate") tabu.add(w.fingerprint, "post-merge-failed", w.changedPaths, `failed rung 2 when measured against the head: ${readings.note}`, 2);
-      return this.reject(w, "post-merge-failed", `the ${readings.failed} failed rung 2 when measured again: ${readings.note}`);
+      const failed = readings.failed === "candidate";
+      return miss("post-merge-failed", `the ${readings.failed} failed rung 2 when measured again: ${readings.note}`, failed ? { sound: w.verified && !own, lesson: { reason: "post-merge-failed", note: `failed rung 2 when measured against the head: ${readings.note}`, rung: 2 } } : {});
     }
     const { candidate: score, head: headScore } = readings;
+    const read = own ? { readings: { own: score, head: headScore } } : {};
     if (!this.clears(score, headScore, true)) {
-      if (this.clears(score, headScore, false)) {
-        tabu.add(w.fingerprint, "regression", w.changedPaths, `scored ${score} against the head's ${headScore} once merged`);
-        return this.reject(w, "regression", `${score} vs ${headScore}`);
-      }
-      return this.reject(w, "no-improvement", `${score} is within the margin of the head's ${headScore}`);
+      if (this.clears(score, headScore, false)) return miss("regression", `${score} vs ${headScore}`, { ...read, lesson: { reason: "regression", note: `scored ${score} against the head's ${headScore} once merged` } });
+      return miss("no-improvement", `${score} is within the margin of the head's ${headScore}`, read);
     }
     try {
-      const head = archive.promote(epoch, { artifact: merged, score, over: headScore, metrics: Object.keys(metrics).length ? metrics : archive.head.metrics, island: w.island, parent: w.parent.id, runId, wave: w.wave });
-      emit({ type: "promoted", trajectoryId: w.trajectoryId, epoch: head.epoch, score, previousScore: headScore });
+      const head = archive.promote(epoch, { artifact, score, over: headScore, metrics: Object.keys(metrics).length ? metrics : archive.head.metrics, island: w.island, parent: w.parent.id, runId, wave: w.wave });
+      emit({ type: "promoted", trajectoryId: w.trajectoryId, epoch: head.epoch, score, previousScore: headScore, ...(whole ? { whole: true as const } : {}) });
       return { status: "promoted", epoch: head.epoch, score };
     } catch (err) {
-      if (err instanceof StaleEpochError) return this.reject(w, "stale-epoch");
+      if (err instanceof StaleEpochError) return { status: "missed", reason: "stale-epoch", sound: false };
       throw err;
     }
   }

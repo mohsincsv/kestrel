@@ -46,6 +46,8 @@ export interface GateDeps {
 
 export interface Candidate {
   trajectoryId: string;
+  /** The island it is ranked on. Island 0 when unset. */
+  island?: number;
   /** What the candidate was made from. The audit reviews the difference. */
   parent: ArtifactRef;
   artifact: ArtifactRef;
@@ -143,7 +145,8 @@ export class VerifierGate {
   /** Rung runs made by `verifyLadder`, the post-merge re-checks. */
   readonly reverifications: [number, number, number] = [0, 0, 0];
   private readonly slots: Semaphore;
-  private ladders: [Ladder, Ladder] | null = null;
+  /** The wave's ladders by island, or null between waves. A candidate is ranked against its own island only, so a line that trails the head is not cut for trailing it. */
+  private ladders: Map<number, [Ladder, Ladder]> | null = null;
   /** Candidates running a rung or about to; a candidate parked on a ladder is not counted. */
   private running = 0;
   private idleWaiters: Array<() => void> = [];
@@ -151,7 +154,7 @@ export class VerifierGate {
 
   constructor(private readonly deps: GateDeps) {
     this.slots = new Semaphore(deps.concurrency);
-    deps.signal?.addEventListener("abort", () => this.ladders?.forEach((l) => l.close()), { once: true });
+    deps.signal?.addEventListener("abort", () => this.closeLadders(), { once: true });
   }
 
   /** The best rung 0 score seen so far on this run: the bar a tabu change's rung 0 score must beat. Same units, unlike the head's top rung score. */
@@ -163,10 +166,25 @@ export class VerifierGate {
     if (score !== undefined && (this.best0 === null || isBetter(this.deps.spec.direction, score, this.best0))) this.best0 = score;
   }
 
+  private closeLadders(): void {
+    for (const pair of this.ladders?.values() ?? []) for (const l of pair) l.close();
+  }
+
   beginWave(): void {
-    this.ladders?.forEach((l) => l.close());
-    const ladder = () => new Ladder(this.deps.spec.direction, this.deps.eta, () => void this.running++);
-    this.ladders = [ladder(), ladder()];
+    this.closeLadders();
+    this.ladders = new Map();
+  }
+
+  private laddersOf(island: number): [Ladder, Ladder] {
+    if (!this.ladders) throw new Error("evaluate needs beginWave first");
+    let pair = this.ladders.get(island);
+    if (!pair) {
+      const ladder = () => new Ladder(this.deps.spec.direction, this.deps.eta, () => void this.running++);
+      pair = [ladder(), ladder()];
+      if (this.deps.signal?.aborted) for (const l of pair) l.close();
+      this.ladders.set(island, pair);
+    }
+    return pair;
   }
 
   private settle(): void {
@@ -177,7 +195,7 @@ export class VerifierGate {
   /** Waits until every candidate has finished or is parked, then prunes the parked ones: nobody can climb once the wave is over. */
   async endWave(): Promise<void> {
     while (this.running > 0) await new Promise<void>((wake) => this.idleWaiters.push(wake));
-    this.ladders?.forEach((l) => l.close());
+    this.closeLadders();
     this.ladders = null;
   }
 
@@ -255,8 +273,7 @@ export class VerifierGate {
       emit({ type: "submission-rejected", trajectoryId: id, reason: "verifier-tamper" });
       return { kind: "pruned", reason: "verifier-tamper", rung: null, results: [] };
     }
-    const ladders = this.ladders;
-    if (!ladders) throw new Error("evaluate needs beginWave first");
+    const ladders = this.laddersOf(c.island ?? 0);
     const tabuHit = ctx.tabu?.check(c.fingerprint).verdict === "tabu";
     const { signal } = this.deps;
     const results: RungResult[] = [];

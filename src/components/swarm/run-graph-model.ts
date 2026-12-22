@@ -28,6 +28,9 @@ const STATE: Record<Trajectory["status"], { status: SwarmGraphStatus; word: (t: 
   promoted: { status: "promoted", word: (t) => (t.status === "promoted" ? `Promoted to ${epochLabel(t.epoch)}` : "Promoted") },
   rejected: { status: "rejected", word: (t) => (t.status === "rejected" ? `Not promoted: ${t.reason.replace(/-/g, " ")}` : "Not promoted") },
 };
+const KEPT: (typeof STATE)["rejected"] = { status: "passed", word: (t) => `Kept on island ${t.island + 1}, behind the head` };
+
+const stateOf = (t: Trajectory) => (t.status === "rejected" && t.kept ? KEPT : STATE[t.status]);
 
 const results = (t: Trajectory) => ("results" in t ? t.results : []);
 export const rungsPassed = (t: Trajectory) => results(t).filter((r) => r.pass).length;
@@ -80,7 +83,7 @@ export function buildRunGraph({ runId, run, frontier }: RunGraphInput, now = Dat
   const shownWaves = run?.waves.slice(-WAVES_SHOWN) ?? [];
   for (const wave of shownWaves) {
     for (const t of wave.trajectories) {
-      const state = STATE[t.status];
+      const state = stateOf(t);
       const k = Math.min(Math.max(t.island, 0), n - 1);
       const key = `traj:${t.id}`;
       const ring = `run-island:${k}`;
